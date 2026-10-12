@@ -443,7 +443,7 @@ object Shaders {
         bool voidrp_icon(int data) {
             uint y = uint((data >> 13) & 2047);
             uint h = y * 2654435761u + 40503u;
-            return int((h >> 16) & 8191u) == (data & 8191);
+            return int(((h >> 16) ^ ${Signature.ICON_SALT}u) & 8191u) == (data & 8191);
         }
 
         vec3 voidrp_colour(int code) {

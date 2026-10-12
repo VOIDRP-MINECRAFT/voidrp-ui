@@ -217,6 +217,14 @@ object Signature {
      */
     fun iconCheck(y11: Int): Int {
         val h = ((y11.toLong() and 0x7FF) * 2654435761L + 0x9E37L) and 0xFFFFFFFFL
-        return ((h ushr 16) and 0x1FFF).toInt()
+        return (((h ushr 16) xor ICON_SALT.toLong()) and 0x1FFF).toInt()
     }
+
+    /**
+     * Mixed into the check so that no colour the game or a plugin is likely to write passes
+     * it. Without it black — all zeros — checked out as an icon at height zero: the black
+     * outline of the experience level was carried off and drawn white in the middle of the
+     * screen. Chosen so that none of the colours `SignatureTest` lists passes.
+     */
+    const val ICON_SALT = 0x1000
 }

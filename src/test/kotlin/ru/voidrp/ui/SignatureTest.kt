@@ -104,6 +104,25 @@ class SignatureTest {
     }
 
     @Test
+    fun `no colour the game or a plugin is likely to write passes for an item icon`() {
+        val named = listOf(
+            0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
+            0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
+        )
+        val common = mutableSetOf<Int>()
+        common += named
+        for (g in 0..255) common += (g shl 16) or (g shl 8) or g
+        for (r in 0 until 16) for (g in 0 until 16) for (b in 0 until 16) common += ((r * 17) shl 16) or ((g * 17) shl 8) or (b * 17)
+        for (r in 0..255 step 0x33) for (g in 0..255 step 0x33) for (b in 0..255 step 0x33) common += (r shl 16) or (g shl 8) or b
+        // The experience level's green and the client's own interface greys.
+        common += listOf(0x80FF20, 0x7EFC20, 0xE0E0E0, 0xA0A0A0, 0x404040, 0x808080, 0x707070, 0xC6C6C6, 0x8B8B8B, 0x373737, 0xFFFFA0, 0xFFCC00)
+        // And every one's shadow, a quarter as bright.
+        common += common.map { c -> ((c shr 16 and 255) / 4 shl 16) or ((c shr 8 and 255) / 4 shl 8) or ((c and 255) / 4) }
+        val passing = common.filter { Signature.iconCheck(it shr 13 and 0x7FF) == (it and 0x1FFF) }
+        assertTrue(passing.isEmpty(), "taken for an icon: ${passing.map { "#%06X".format(it) }}")
+    }
+
+    @Test
     fun `an item icon's check depends on its height`() {
         val checks = (0 until 2048).map { Signature.iconCheck(it) }.toSet()
         assertTrue(checks.size > 1900, "${checks.size} distinct checks over 2048 heights")
