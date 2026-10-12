@@ -52,7 +52,9 @@ object TextFonts {
         /**
          * Silkscreen, a pixel face, for the game-flavoured bits — counts, balances, step
          * numbers — never for running text (it has no Cyrillic). Drawn without smoothing,
-         * crisp at sizes that are whole multiples of its 8-pixel grid (16, 40).
+         * and always at a whole multiple of its 8-pixel grid: a page asking for 20 gets
+         * letters drawn at 16 in a cell of 20, since at 20 its pixels would be two and a
+         * half units and come out uneven.
          */
         PIXEL("silk", "Silkscreen-Regular.ttf", pixel = true, own = true),
 
@@ -295,7 +297,8 @@ object TextFonts {
     /** Draws one weight at one size into a grid of cells and measures every letter. */
     private fun bake(face: Face, weight: Weight, size: Int): Sheet {
         val base = face.open(weight).use { Font.createFont(Font.TRUETYPE_FONT, it) }
-        val font = base.deriveFont(size.toFloat())
+        val drawn = if (weight.pixel) pixelGrid(size) else size
+        val font = base.deriveFont(drawn.toFloat())
 
         val pixel = face.pixel || weight.pixel
         val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
@@ -303,8 +306,13 @@ object TextFonts {
         probe.font = font
         val frc = probe.fontRenderContext
         val lineMetrics = font.getLineMetrics("Hg", frc)
-        val ascent = ceil(lineMetrics.ascent.toDouble()).toInt()
-        val cellHeight = ascent + ceil(lineMetrics.descent.toDouble()).toInt()
+        val drawnAscent = ceil(lineMetrics.ascent.toDouble()).toInt()
+        val drawnHeight = drawnAscent + ceil(lineMetrics.descent.toDouble()).toInt()
+        // The cell is as tall as the size asked for, so a line lays out the same whatever the
+        // letters are drawn at; smaller letters sit in its middle, on whole units.
+        val asked = base.deriveFont(size.toFloat()).getLineMetrics("Hg", frc)
+        val cellHeight = maxOf(drawnHeight, ceil(asked.ascent.toDouble()).toInt() + ceil(asked.descent.toDouble()).toInt())
+        val ascent = drawnAscent + (cellHeight - drawnHeight) / 2
 
         // A face that has no drawing for a character would put its placeholder box on the
         // sheet; leaving the character out is honest — it is skipped like any unknown one.
@@ -365,6 +373,11 @@ object TextFonts {
             spaceAdvance = spaceAdvance,
         )
     }
+
+    /** The size a pixel face is drawn at for [size]: the nearest whole multiple of its grid, 8 at least. */
+    internal fun pixelGrid(size: Int): Int = maxOf(PIXEL_GRID, (size + 3) / PIXEL_GRID * PIXEL_GRID)
+
+    private const val PIXEL_GRID = 8
 
     /** The client measures a glyph by its rightmost lit column, and so do we. */
     /**

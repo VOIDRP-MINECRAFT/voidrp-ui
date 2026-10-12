@@ -51,6 +51,17 @@ object Gradients {
         return out
     }
 
-    private fun argb(paint: Paint): Int =
-        (Math.round(paint.alpha.coerceIn(0.0, 1.0) * 255).toInt() shl 24) or (paint.rgb and 0xFFFFFF)
+    /**
+     * An end as the flat pieces beside the gradient draw it: a rounded gradient's corners
+     * and end bands are glyphs at one of the opacity steps, in a palette colour, so the
+     * card is handed the same and the gradient runs into its own ends without a seam. An
+     * end fainter than the first step is not drawn at all, and the gradient fades out to
+     * nothing there rather than stopping at a tint the end next to it lacks.
+     */
+    private fun argb(paint: Paint): Int {
+        val level = ru.voidrp.ui.pack.Glyphs.alphaLevel(paint.alpha)
+        val rgb = Palette.extended(true) { Palette.nearest(paint.rgb) }
+        val alpha = Math.round(level * 255.0 / ru.voidrp.ui.pack.Glyphs.ALPHA_LEVELS).toInt()
+        return (alpha shl 24) or (rgb and 0xFFFFFF)
+    }
 }

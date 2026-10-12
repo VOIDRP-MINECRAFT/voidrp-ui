@@ -338,6 +338,20 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
                 }
             }
 
+            // A click on a named panel from the console, for trying a page on a test client
+            // without aiming at it: `press <player> <id>`.
+            "press" -> {
+                val target = args.getOrNull(1)?.let { org.bukkit.Bukkit.getPlayerExact(it) }
+                val id = args.getOrNull(2)
+                val page = target?.let { plugin.pages.current(it) }
+                if (page == null || id == null) {
+                    sender.sendMessage("§c/vui debug press <player> <id> — the player needs a page open")
+                } else {
+                    page.onClick(id, ru.voidrp.ui.page.Button.LEFT)
+                    sender.sendMessage("§aPressed $id")
+                }
+            }
+
             "clear" -> player(sender)?.let { player ->
                 plugin.stopSweep(player)
                 plugin.pages.close(player)
@@ -349,7 +363,7 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
     }
 
     fun complete(args: List<String>): List<String> = if (args.size <= 1) {
-        listOf("bench", "stats", "clicks", "sens", "smooth", "predict", "fps", "motion", "clock", "offset", "mtrace", "cursor", "trace", "shape", "text", "shot", "sweep", "beta", "clear")
+        listOf("bench", "stats", "clicks", "sens", "smooth", "predict", "fps", "motion", "clock", "offset", "mtrace", "cursor", "trace", "shape", "text", "shot", "sweep", "beta", "press", "clear")
             .filter { it.startsWith(args.firstOrNull().orEmpty(), ignoreCase = true) }
     } else {
         emptyList()

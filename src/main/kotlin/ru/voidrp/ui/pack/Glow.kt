@@ -22,7 +22,8 @@ import javax.imageio.ImageIO
  */
 object Glow {
 
-    private val cache = mutableMapOf<String, BufferedImage>()
+    // Concurrent: the beta pack is built on its own thread beside the others.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, BufferedImage>()
 
     fun image(
         part: Glyphs.GlowPart,

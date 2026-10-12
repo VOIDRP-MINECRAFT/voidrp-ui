@@ -16,7 +16,8 @@ import javax.imageio.ImageIO
  */
 object Corners {
 
-    private val cache = mutableMapOf<String, BufferedImage>()
+    // Concurrent: the beta pack is built on its own thread beside the others.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, BufferedImage>()
 
     fun image(radius: Int, corner: Glyphs.Corner, ring: Boolean, level: Int): BufferedImage =
         cache.getOrPut("$radius/$corner/$ring/$level") { draw(radius, corner, ring, level) }

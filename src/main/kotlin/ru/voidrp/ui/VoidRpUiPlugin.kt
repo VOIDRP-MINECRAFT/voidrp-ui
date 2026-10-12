@@ -198,6 +198,23 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         // The server's own pack files — retextured screens, say — travel in the same archive.
         val extra = File(dataFolder, "pack").apply { mkdirs() }
         packFile = File(dataFolder, "voidrp-ui.zip")
+        // The beta is built alongside the others rather than after them: each build is a few
+        // seconds of the server thread, and a reload through PlugMan stalled the server for
+        // ten while three ran one after another.
+        val betaBuild = if (config.getBoolean("pack.beta", true)) {
+            val beta = File(dataFolder, "voidrp-ui-beta.zip")
+            val builder = PackBuilder(
+                shaderMode = config.getString("pack.shader-mode", "patched")!!,
+                withOverlay = config.getBoolean("pack.legacy-overlay", false),
+                extra = extra,
+                beta = true,
+            )
+            java.util.concurrent.CompletableFuture.supplyAsync({ beta to builder.build(beta) }) { task ->
+                Thread(task, "VoidRpUI beta pack").apply { isDaemon = true }.start()
+            }
+        } else {
+            null
+        }
         val modern = PackBuilder(
             shaderMode = config.getString("pack.shader-mode", "patched")!!,
             withOverlay = config.getBoolean("pack.legacy-overlay", false),
@@ -208,22 +225,6 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         if (modern.extraCount > 0) logger.info("Server's own pack files: ${modern.extraCount} from ${extra.path}")
         if (modern.skipped.isNotEmpty()) {
             logger.warning("Left out of the pack, the plugin writes them itself: ${modern.skipped.joinToString(", ")}")
-        }
-
-        if (config.getBoolean("pack.beta", true)) {
-            val beta = File(dataFolder, "voidrp-ui-beta.zip")
-            betaHash = PackBuilder(
-                shaderMode = config.getString("pack.shader-mode", "patched")!!,
-                withOverlay = config.getBoolean("pack.legacy-overlay", false),
-                extra = extra,
-                beta = true,
-            ).build(beta)
-            betaFile = beta
-            runCatching {
-                if (betaList.isFile) betaList.readLines().mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
-                    .forEach { betaPlayers.add(it) }
-            }
-            logger.info("Beta pack built: ${beta.name}, ${beta.length() / 1024} KB, sha1 $betaHash (${betaPlayers.size} on it)")
         }
 
         if (config.getBoolean("pack.legacy", true)) {
@@ -246,6 +247,17 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
                         "those players get no interface at all."
                 )
             }
+        }
+
+        if (betaBuild != null) {
+            val (beta, hash) = betaBuild.join()
+            betaHash = hash
+            betaFile = beta
+            runCatching {
+                if (betaList.isFile) betaList.readLines().mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
+                    .forEach { betaPlayers.add(it) }
+            }
+            logger.info("Beta pack built: ${beta.name}, ${beta.length() / 1024} KB, sha1 $betaHash (${betaPlayers.size} on it)")
         }
 
         // A server hosting the archives itself gets them put where its web server serves

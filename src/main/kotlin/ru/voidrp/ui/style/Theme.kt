@@ -39,6 +39,9 @@ object Theme {
     /** The far end of a primary button, a step towards purple. */
     var PURPLE = 0xA855F7
 
+    /** Where gold runs to: a coin's darker side. */
+    var AMBER = 0xF59E0B
+
     /** A page title's gradient: near-white into the soft violet. */
     var TITLE_FROM = 0xF4F7FF
     var TITLE_TO = 0xA78BFA
@@ -280,6 +283,7 @@ object Theme {
             RED = colour(config, "red", RED)
             VIOLET_DEEP = colour(config, "violet-deep", VIOLET_DEEP)
             PURPLE = colour(config, "purple", PURPLE)
+            AMBER = colour(config, "amber", AMBER)
             TITLE_FROM = colour(config, "title-from", TITLE_FROM)
             TITLE_TO = colour(config, "title-to", TITLE_TO)
 
@@ -373,7 +377,7 @@ object Theme {
 
     private fun rebuild() {
         // Engine v2 carries the theme's own colours: they are made before its surfaces are.
-        Palette.build(listOf(BG, SURFACE, INK, INK_SOFT, INK_DIM, LINE, VIOLET, VIOLET_SOFT, FUCHSIA, GREEN, GOLD, RED, VIOLET_DEEP, PURPLE, TITLE_FROM, TITLE_TO, 0xC4B5FD, 0xFDE68A, lift(0.06), lift(0.10), lift(0.12)))
+        Palette.build(listOf(BG, SURFACE, INK, INK_SOFT, INK_DIM, LINE, VIOLET, VIOLET_SOFT, FUCHSIA, GREEN, GOLD, RED, VIOLET_DEEP, PURPLE, AMBER, TITLE_FROM, TITLE_TO, 0xC4B5FD, 0xFDE68A, lift(0.06), lift(0.10), lift(0.12)))
         // The gradients the theme's own styles use go on the graphics card under engine v2.
         Gradients.reset()
         Gradients.register(Paint(VIOLET), Paint(VIOLET_DEEP))
@@ -383,6 +387,8 @@ object Theme {
         Gradients.register(Paint(GOLD, 0.14), Paint(GOLD, 0.03))
         Gradients.register(Paint(VIOLET, 0.20), Paint(VIOLET, 0.05))
         Gradients.register(Paint(VIOLET, 0.26), Paint(VIOLET, 0.12))
+        Gradients.register(Paint(GOLD), Paint(AMBER))
+        Gradients.register(Paint(VIOLET, 0.16), Paint(VIOLET, 0.06))
         Palette.extended(false) { rebuildSurfaces() }
         Palette.extended(true) { rebuildSurfaces() }
     }
@@ -557,9 +563,10 @@ object Theme {
             background = Paint(LINE, 0.10),
             border = Border(1, Paint(LINE, 0.15)),
             radius = 7,
-            padding = Insets.symmetric(2, 7),
+            padding = Insets.symmetric(3, 7),
             textColour = INK_SOFT,
-            textSize = TEXT_MICRO,
+            // The pixel face's first crisp size; its capitals stand as tall as a caption's.
+            textSize = 16,
             textWeight = TextFonts.Weight.PIXEL,
         )
         field = Style(
