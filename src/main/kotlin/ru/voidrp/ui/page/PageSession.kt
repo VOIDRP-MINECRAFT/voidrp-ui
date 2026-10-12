@@ -862,7 +862,13 @@ class PageSession(
     private fun currentTick(): Int = runCatching { org.bukkit.Bukkit.getCurrentTick() }.getOrDefault(-1)
 
     /** Builds the page again from scratch and sends it — unless it comes out the same. */
-    fun render() {
+    /**
+     * Draws the page again. Under engine v2 the whole of it — the page's own description too,
+     * since the theme answers with the surfaces for the colours this player's client can draw.
+     */
+    fun render(): Unit = GlyphEncoder.v2(v2) { renderNow() }
+
+    private fun renderNow() {
         if (closed) return
         val canvas = viewport
         val view = page.view()

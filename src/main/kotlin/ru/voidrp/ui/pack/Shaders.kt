@@ -342,8 +342,8 @@ object Shaders {
      * colour, the grid fills the first ten, and these — the theme's own colours, exact — fill
      * the rest. Set before the pack is built.
      */
-    @Volatile
-    var extraColours: IntArray = intArrayOf(0x000000)
+    val extraColours: IntArray
+        get() = ru.voidrp.ui.style.Palette.extras.takeIf { it.isNotEmpty() } ?: intArrayOf(0x000000)
 
     /**
      * Engine v2's vertex shader (26.2): a glyph of ours is known by its picture

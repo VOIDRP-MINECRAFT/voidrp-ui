@@ -224,7 +224,8 @@ object GlyphEncoder {
         val before = engineV2.get()
         engineV2.set(true)
         try {
-            return block()
+            // And the colours chosen from what engine v2 can draw: the grid and the theme's own.
+            return ru.voidrp.ui.style.Palette.extended(true, block)
         } finally {
             engineV2.set(before)
         }

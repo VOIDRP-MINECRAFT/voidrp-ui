@@ -61,11 +61,49 @@ object Theme {
     var SPACE_6 = 24
     var SPACE_8 = 32
 
+    /**
+     * The styles and surfaces that depend on which colours the client can draw: once for the
+     * first engine's ten-bit grid, once for engine v2's grid and exact theme colours (see
+     * [Palette.extras]). Which one a page gets is which engine it is being drawn for — a page
+     * is built inside [Palette.extended] for a player on engine v2, and every property below
+     * answers from that set.
+     */
+    private class Surfaces {
+        var scrim: Style = Style()
+        var page: Style = Style()
+        var card: Style = Style()
+        var cardAccent: Style = Style()
+        var cardSelected: Style = Style()
+        var buttonPrimary: Style = Style()
+        var buttonGhost: Style = Style()
+        var menu: Style = Style()
+        var chip: Style = Style()
+        var chipAccent: Style = Style()
+        var divider: Style = Style()
+        var accentWash: Gradient = Gradient(Paint(VIOLET, 0.26), Paint(VIOLET, 0.12))
+        var accentBar: Fill = Paint(VIOLET, 0.95)
+        var groundFill: Paint = Paint(0x000000)
+        var pageFill: Paint = Paint(0x000000)
+        var cardFill: Paint = Paint(0x000000)
+        var tileFill: Paint = Paint(0x000000)
+        var onGround: Int = 0x000000
+        var onPage: Int = 0x000000
+        var onCard: Int = 0x000000
+    }
+
+    private val grid = Surfaces()
+    private val exact = Surfaces()
+    private val surfaces: Surfaces get() = if (Palette.isExtended) exact else grid
+
     /** The dimmed backdrop a full-screen page sits on. */
-    var scrim = Style()
+    var scrim: Style
+        get() = surfaces.scrim
+        set(value) { surfaces.scrim = value }
 
     /** The main surface of a page: a large, nearly opaque sheet. */
-    var page = Style()
+    var page: Style
+        get() = surfaces.page
+        set(value) { surfaces.page = value }
 
     /**
      * A panel inside a page — what the site calls a card.
@@ -75,16 +113,26 @@ object Theme {
      * a colour travels in ten bits, so near-black tones all collapse into the same black,
      * while opacity is exact.
      */
-    var card = Style()
+    var card: Style
+        get() = surfaces.card
+        set(value) { surfaces.card = value }
 
     /** A card that is the one thing on the screen worth looking at. */
-    var cardAccent = Style()
+    var cardAccent: Style
+        get() = surfaces.cardAccent
+        set(value) { surfaces.cardAccent = value }
 
     /** A card that is chosen, or is the current one: a violet edge, tint and halo. */
-    var cardSelected = Style()
+    var cardSelected: Style
+        get() = surfaces.cardSelected
+        set(value) { surfaces.cardSelected = value }
 
-    var buttonPrimary = Style()
-    var buttonGhost = Style()
+    var buttonPrimary: Style
+        get() = surfaces.buttonPrimary
+        set(value) { surfaces.buttonPrimary = value }
+    var buttonGhost: Style
+        get() = surfaces.buttonGhost
+        set(value) { surfaces.buttonGhost = value }
 
     /** A pill: the little tag the site marks a version or a mode with. */
     /**
@@ -95,18 +143,28 @@ object Theme {
      * does not know what it will be standing on — that is the point of it — so this one is
      * opaque: the nearest colour the palette has, at full strength.
      */
-    var menu = Style()
+    var menu: Style
+        get() = surfaces.menu
+        set(value) { surfaces.menu = value }
 
-    var chip = Style()
+    var chip: Style
+        get() = surfaces.chip
+        set(value) { surfaces.chip = value }
 
     /** The same, in the accent colour, for the one thing that matters on a card. */
-    var chipAccent = Style()
+    var chipAccent: Style
+        get() = surfaces.chipAccent
+        set(value) { surfaces.chipAccent = value }
 
     /** A hairline separator: a one-pixel box with nothing but a background. */
-    var divider = Style()
+    var divider: Style
+        get() = surfaces.divider
+        set(value) { surfaces.divider = value }
 
     /** The wash the site puts behind anything it wants looked at. Small things only. */
-    var accentWash = Gradient(Paint(VIOLET, 0.26), Paint(VIOLET, 0.12))
+    var accentWash: Gradient
+        get() = surfaces.accentWash
+        set(value) { surfaces.accentWash = value }
 
     /**
      * The accent itself: a filled bar or a primary button.
@@ -115,7 +173,9 @@ object Theme {
      * that does not survive the trip — ten bits of colour leave three or four steps between
      * those two, and on a bar twelve pixels tall the stripes read as a comb.
      */
-    var accentBar: Fill = Paint(VIOLET, 0.95)
+    var accentBar: Fill
+        get() = surfaces.accentBar
+        set(value) { surfaces.accentBar = value }
 
     init {
         rebuild()
@@ -201,24 +261,38 @@ object Theme {
      * the page, a card on it, a tile in the card, and what each one actually comes out as
      * once it is composited, for [Palette.express] over it.
      */
-    var groundFill = Paint(0x000000)
-        private set
-    var pageFill = Paint(0x000000)
-        private set
-    var cardFill = Paint(0x000000)
-        private set
-    var tileFill = Paint(0x000000)
-        private set
+    var groundFill: Paint
+        get() = surfaces.groundFill
+        private set(value) { surfaces.groundFill = value }
+    var pageFill: Paint
+        get() = surfaces.pageFill
+        private set(value) { surfaces.pageFill = value }
+    var cardFill: Paint
+        get() = surfaces.cardFill
+        private set(value) { surfaces.cardFill = value }
+    var tileFill: Paint
+        get() = surfaces.tileFill
+        private set(value) { surfaces.tileFill = value }
 
     /** What the ground, the page and a card come out as — pass these as `over`. */
-    var onGround = 0x000000
-        private set
-    var onPage = 0x000000
-        private set
-    var onCard = 0x000000
-        private set
+    var onGround: Int
+        get() = surfaces.onGround
+        private set(value) { surfaces.onGround = value }
+    var onPage: Int
+        get() = surfaces.onPage
+        private set(value) { surfaces.onPage = value }
+    var onCard: Int
+        get() = surfaces.onCard
+        private set(value) { surfaces.onCard = value }
 
     private fun rebuild() {
+        // Engine v2 carries the theme's own colours: they are made before its surfaces are.
+        Palette.build(listOf(BG, SURFACE, INK, INK_SOFT, INK_DIM, LINE, VIOLET, VIOLET_SOFT, FUCHSIA, GREEN, GOLD, RED, lift(0.06), lift(0.10), lift(0.12)))
+        Palette.extended(false) { rebuildSurfaces() }
+        Palette.extended(true) { rebuildSurfaces() }
+    }
+
+    private fun rebuildSurfaces() {
         // Every surface stands on the one below it, so the chain is built from the bottom:
         // black hides the world, a tint over it makes the ground the theme's own colour,
         // and each surface above is expressed against what the one below actually came out

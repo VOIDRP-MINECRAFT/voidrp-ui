@@ -27,12 +27,108 @@ object Palette {
 
     private val cache = ConcurrentHashMap<Int, Int>()
     private val expressed = ConcurrentHashMap<Long, Paint>()
+    private val cacheExtended = ConcurrentHashMap<Int, Int>()
+    private val expressedExtended = ConcurrentHashMap<Long, Paint>()
+
+    /**
+     * Engine v2's colours past the grid, at codes 1024 and up: eleven bits of colour, the grid
+     * in the first ten and these — the theme's own colours exact, their shades and tints, a fine
+     * ramp through the dark end where an interface lives — in the rest. Built from the theme
+     * ([build]) before the pack is, since the shader carries them.
+     */
+    @Volatile
+    var extras: IntArray = IntArray(0)
+        private set
+
+    private val extendedMode = ThreadLocal.withInitial { false }
+
+    /** Whether colours are being chosen for engine v2 on this thread (see [extended]). */
+    val isExtended: Boolean get() = extendedMode.get()
+
+    /** Runs [block] choosing colours for engine v2 when [on]: from the grid and [extras] both. */
+    fun <T> extended(on: Boolean, block: () -> T): T {
+        val before = extendedMode.get()
+        if (before == on) return block()
+        extendedMode.set(on)
+        try {
+            return block()
+        } finally {
+            extendedMode.set(before)
+        }
+    }
+
+    /**
+     * Makes [extras] from the theme: every colour it names exactly, each one's shades towards
+     * black and tints towards white, a fine ramp from black through the theme's ground and
+     * surface, and an even cube for anything else a page asks for — 1024 colours in all.
+     * [themeColours] starts with the ground and the surface.
+     */
+    fun build(themeColours: List<Int>) {
+        val out = LinkedHashSet<Int>()
+        val named = (themeColours + listOf(0x000000, 0xFFFFFF)).map { it and 0xFFFFFF }.distinct()
+        out += named
+        for (colour in named) {
+            for (i in 1..15) out += mixLinear(colour, 0x000000, i / 16.0)
+            for (i in 1..8) out += mixLinear(colour, 0xFFFFFF, i / 9.0)
+        }
+        // Through the dark end in fine steps: where the eye tells surfaces apart by a unit.
+        val ground = themeColours.getOrElse(0) { 0x05060D }
+        val surface = themeColours.getOrElse(1) { 0x0F1526 }
+        for (i in 0..47) out += mixLinear(0x000000, ground, i / 47.0)
+        for (i in 0..47) out += mixLinear(ground, surface, i / 47.0)
+        for (i in 0..47) out += mixLinear(surface, 0x3A4466, i / 47.0)
+        // An even cube for whatever else is asked for.
+        for (r in 0 until 7) for (g in 0 until 7) for (b in 0 until 7) {
+            out += ((r * 255 / 6) shl 16) or ((g * 255 / 6) shl 8) or (b * 255 / 6)
+        }
+        val list = out.take(1024).toMutableList()
+        while (list.size < 1024) list += 0x000000
+        extras = list.toIntArray()
+        cacheExtended.clear()
+        expressedExtended.clear()
+    }
+
+    /** Mixes in linear light, as a display does — a straight average of sRGB darkens midtones. */
+    private fun mixLinear(a: Int, b: Int, t: Double): Int {
+        fun channel(shift: Int): Int {
+            val x = linear(a shr shift and 0xFF)
+            val y = linear(b shr shift and 0xFF)
+            val v = x + (y - x) * t
+            val s = if (v <= 0.0031308) v * 12.92 else 1.055 * Math.pow(v, 1 / 2.4) - 0.055
+            return Math.round(s * 255).toInt().coerceIn(0, 255)
+        }
+        return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    private fun searchExtended(rgb: Int): Int {
+        val target = oklab(rgb shr 16 and 0xFF, rgb shr 8 and 0xFF, rgb and 0xFF)
+        var best = search(rgb)
+        var bestDistance = distance(target, rgbOf(best))
+        extras.forEachIndexed { index, colour ->
+            val d = distance(target, colour)
+            if (d < bestDistance) {
+                bestDistance = d
+                best = 1024 + index
+            }
+        }
+        return best
+    }
+
+    private fun distance(target: DoubleArray, colour: Int): Double {
+        val lab = oklab(colour shr 16 and 0xFF, colour shr 8 and 0xFF, colour and 0xFF)
+        return (lab[0] - target[0]) * (lab[0] - target[0]) +
+            (lab[1] - target[1]) * (lab[1] - target[1]) +
+            (lab[2] - target[2]) * (lab[2] - target[2])
+    }
 
     /** The ten bits to send for a colour: RGB 3-4-3. */
-    fun code(rgb: Int): Int = cache.getOrPut(rgb and 0xFFFFFF) { search(rgb) }
+    fun code(rgb: Int): Int =
+        if (isExtended && extras.isNotEmpty()) cacheExtended.getOrPut(rgb and 0xFFFFFF) { searchExtended(rgb) }
+        else cache.getOrPut(rgb and 0xFFFFFF) { search(rgb) }
 
     /** The colour the client will actually draw for a code — what the eye will see. */
     fun rgbOf(code: Int): Int {
+        if (code >= 1024) return extras.getOrElse(code - 1024) { 0 }
         val r = Math.round((code shr 7 and 7) * 255.0 / RED_STEPS).toInt()
         val g = Math.round((code shr 3 and 15) * 255.0 / GREEN_STEPS).toInt()
         val b = Math.round((code and 7) * 255.0 / BLUE_STEPS).toInt()
@@ -57,7 +153,8 @@ object Palette {
      */
     fun express(target: Int, over: Int, after: Int? = null): Paint {
         val key = (target.toLong() shl 40) or (over.toLong() shl 16) or ((after ?: -1).toLong() and 0xFFFF)
-        return expressed.getOrPut(key) { searchExpressed(target, over, after) }
+        return (if (isExtended && extras.isNotEmpty()) expressedExtended else expressed)
+            .getOrPut(key) { searchExpressed(target, over, after) }
     }
 
     private fun searchExpressed(target: Int, over: Int, after: Int?): Paint {
@@ -68,7 +165,8 @@ object Palette {
         // wanted — it is one stripe sitting far from the next. So where two pairs are
         // nearly as good, the one that follows on from the stripe before wins.
         val previous = after?.let { oklab(it shr 16 and 0xFF, it shr 8 and 0xFF, it and 0xFF) }
-        for (code in 0 until (1 shl 10)) {
+        val codes = if (isExtended && extras.isNotEmpty()) 0 until 2048 else 0 until 1024
+        for (code in codes) {
             val colour = rgbOf(code)
             for (step in Glyphs.MIN_ALPHA_LEVEL..Glyphs.ALPHA_LEVELS) {
                 val alpha = step.toDouble() / Glyphs.ALPHA_LEVELS
