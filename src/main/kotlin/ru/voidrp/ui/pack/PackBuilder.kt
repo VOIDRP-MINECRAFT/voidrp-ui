@@ -147,6 +147,13 @@ class PackBuilder(
             zip.put("assets/minecraft/textures/gui/sprites/boss_bar/white_background.png", transparent(182, 5))
             zip.put("assets/minecraft/textures/gui/sprites/boss_bar/white_progress.png", transparent(182, 5))
 
+            // The ground pages stand on: the theme's light, baked (Backdrop).
+            Backdrop.halves().let { (left, right) ->
+                zip.put("assets/voidrp/textures/backdrop/light_left.png", left)
+                zip.put("assets/voidrp/textures/backdrop/light_right.png", right)
+            }
+            zip.put("assets/voidrp/font/${Backdrop.FONT}.json", Backdrop.fontJson())
+
             // One shape font per opacity step, and one text font per size. The faintest
             // step is skipped: the client throws away anything under a tenth of opacity, so
             // nothing is ever drawn at a sixteenth and baking it is a sixteenth of the
@@ -282,6 +289,10 @@ class PackBuilder(
             {"type": "bitmap", "file": "$dir/cursor.png",
              "ascent": 0, "height": ${Glyphs.CURSOR_SIZE}, "chars": ["${Glyphs.cursor().escaped()}"]}
         """.trimIndent()
+        providers += """
+            {"type": "bitmap", "file": "$dir/grid.png",
+             "ascent": 0, "height": ${Backdrop.GRID_HEIGHT}, "chars": ["${Backdrop.GRID.toString().escaped()}"]}
+        """.trimIndent()
         if (beta) {
             providers += """
                 {"type": "bitmap", "file": "$dir/cursor_moving.png",
@@ -356,6 +367,7 @@ class PackBuilder(
             out[Glyphs.cornerSheetName(radius)] = Corners.sheet(radius, level)
         }
         out["cursor"] = Pointer.png(alpha)
+        out["grid"] = Backdrop.gridTile(level)
         if (beta) out["cursor_moving"] = Pointer.png(alpha)
         if (Glyphs.bakesHalo(level)) {
             Glyphs.GLOW_RADII.forEach { radius ->

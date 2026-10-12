@@ -278,6 +278,16 @@ data class Particles(
 ) : View
 
 /**
+ * The ground a page stands on, as the site's premium GUI paints it: a dark wash with soft
+ * pools of light and a fine grid fading out towards the edges (see
+ * [ru.voidrp.ui.pack.Backdrop], where both are baked from the theme).
+ *
+ * Like [Particles] it takes no room and covers whatever holds it — put it first in a
+ * full-screen panel, behind everything.
+ */
+data class Backdrop(val light: Boolean = true, val grid: Boolean = true) : View
+
+/**
  * An escape hatch: a shape positioned by hand, for what the layout has no word for yet.
  *
  * It takes no room and moves nothing else, and its coordinates are read from the corner of

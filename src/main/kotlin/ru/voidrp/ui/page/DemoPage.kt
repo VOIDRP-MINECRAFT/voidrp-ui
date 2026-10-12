@@ -62,7 +62,7 @@ open class DemoPage : Page() {
     override val usesKeys: Boolean get() = true
 
     /** The page's own wash, carried past the edges of the canvas. See [Page.bleed]. */
-    override val bleed get() = bleedOf(Theme.scrim)
+    override val bleed get() = listOf(Paint(ru.voidrp.ui.pack.Backdrop.ground))
 
     override fun view(): View {
         val width = 720
@@ -102,10 +102,9 @@ open class DemoPage : Page() {
         )
 
         return screen(
-            style = Theme.scrim,
             justify = Justify.CENTER,
             align = Align.CENTER,
-            children = listOf(page),
+            children = listOf(ru.voidrp.ui.layout.Backdrop(), page),
         )
     }
 

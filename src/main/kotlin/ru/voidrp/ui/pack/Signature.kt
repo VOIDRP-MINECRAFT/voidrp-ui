@@ -53,6 +53,9 @@ object Signature {
     /** The colour is a pointer's place and speed ([ru.voidrp.ui.input.MotionCodec]). */
     const val LAYOUT_MOTION = 0x53
 
+    /** A page of the client's font atlas: no glyph's picture can be larger. */
+    private const val ATLAS = 256
+
     /** The largest step a rows frame can say, in eighths of a unit. */
     private const val MAX_TRIM_EIGHTHS = 255
 
@@ -146,7 +149,11 @@ object Signature {
                 units /= 2
                 repeat *= 2
             }
-            if (units in 1..(MAX_TRIM_EIGHTHS / 8)) {
+            // A glyph's picture must fit a page of the font atlas, rows added and all — one
+            // that does not is dropped by the client, which draws its missing-glyph box at a
+            // width of its own and moves everything after it.
+            val fits = cellWidth * repeat <= ATLAS && cellHeight * repeat + 2 <= ATLAS
+            if (units in 1..(MAX_TRIM_EIGHTHS / 8) && fits) {
                 return Signed(rowsFrame(image, rows, columns, cellWidth, cellHeight, repeat, layout, units * 8), units)
             }
         }

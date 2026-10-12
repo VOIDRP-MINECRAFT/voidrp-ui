@@ -194,6 +194,8 @@ object Layout {
         // Behind everything and part of nothing: like a hand-placed shape, it takes no room.
         is Particles -> Extent(0, 0)
 
+        is Backdrop -> Extent(0, 0)
+
         is Image -> Icons.nearestSize(view.size).let { Extent(it, it) }
 
         is Icon -> UiIcons.nearestSize(view.size).let { Extent(it, it) }
@@ -614,6 +616,8 @@ object Layout {
                 }
             }
 
+            is Backdrop -> backdrop(view, x, y, width, height, out)
+
             is Scroll -> arrangeScroll(view, x, y, width, height, out, regions)
 
             is Grid -> {
@@ -831,7 +835,7 @@ object Layout {
     private fun View.shrinks(): Boolean = this !is Panel || shrink
 
     /** Something that takes no room in the flow cannot start a new line either. */
-    private fun View.inFlow(): Boolean = this !is Raw && this !is Overlay && this !is Particles
+    private fun View.inFlow(): Boolean = this !is Raw && this !is Overlay && this !is Particles && this !is Backdrop
 
     /**
      * Packs the children into lines that fit, greedily, the way `flex-wrap` does.
@@ -1021,7 +1025,7 @@ object Layout {
             // A hand-placed shape, or a field of specks, is measured from the corner its
             // parent holds and given the whole of it: neither takes any room, so a slot in
             // the flow would only tell it about the children around it.
-            if (child is Raw || child is Particles) {
+            if (child is Raw || child is Particles || child is Backdrop) {
                 arrange(child, x, y, width, height, out, regions)
                 return@forEachIndexed
             }
@@ -1083,5 +1087,38 @@ object Layout {
     private fun View.fillsAcross(direction: Direction): Boolean = when (this) {
         is Panel -> (if (direction == Direction.ROW) height else width) is Size.Fill
         else -> false
+    }
+
+    /** The ground: the colour past the light's ends, the light centred, the grid inside its ellipse. */
+    private fun backdrop(view: Backdrop, x: Int, y: Int, width: Int, height: Int, out: MutableList<Node>) {
+        val pack = ru.voidrp.ui.pack.Backdrop
+        out += Rect(x, y, width, height, Paint(pack.ground))
+        if (view.light) {
+            val centre = x + width / 2
+            out += Sprite(centre - pack.HALF, y, pack.LEFT.toString(), pack.HALF_ADVANCE, 0xFFFFFF, pack.FONT)
+            out += Sprite(centre, y, pack.RIGHT.toString(), pack.HALF_ADVANCE, 0xFFFFFF, pack.FONT)
+        }
+        if (view.grid) {
+            // CSS `mask-image: radial-gradient(ellipse 75% 60% at 50% 32%, #000 30%, transparent)`,
+            // tile by tile: a tile is laid where the mask still shows it.
+            val cx = x + width / 2.0
+            val cy = y + height * 0.32
+            var ty = y
+            while (ty < y + height) {
+                var tx = x
+                while (tx < x + width) {
+                    val mx = (tx + pack.GRID_WIDTH / 2.0 - cx) / (width * 0.75)
+                    val my = (ty + pack.GRID_HEIGHT / 2.0 - cy) / (height * 0.60)
+                    val d = Math.sqrt(mx * mx + my * my)
+                    if (d < 0.78) {
+                        // One step only: two made the edge between them a visible frame.
+                        val font = ru.voidrp.ui.pack.Glyphs.fontName(2)
+                        out += Sprite(tx, ty, pack.GRID.toString(), pack.GRID_ADVANCE, 0xFFFFFF, font)
+                    }
+                    tx += pack.GRID_WIDTH
+                }
+                ty += pack.GRID_HEIGHT
+            }
+        }
     }
 }
