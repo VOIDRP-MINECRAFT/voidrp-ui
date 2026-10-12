@@ -418,7 +418,7 @@ object Shaders {
                 return false;
             }
             t = ivec4(floor(texelFetch(Sampler0, texel, 0) * 255.0 + 0.5));
-            return t.a == 0 && t.r == ${Signature.MARK} && t.g >= ${Signature.LAYOUT_STANDARD} && t.g <= ${Signature.LAYOUT_GRADIENT_H2};
+            return t.a == 0 && t.r == ${Signature.MARK} && t.g >= ${Signature.LAYOUT_STANDARD} && t.g <= ${Signature.LAYOUT_TEXT};
         }
 
         int voidrp_kind(vec2 uv, out ivec2 dir, out int trim) {
@@ -437,10 +437,52 @@ object Shaders {
             trim = t.b;
             // ("layout" is a reserved word in GLSL, like "packed": strict drivers refuse it.)
             // 0 standard, 1 motion, 2 and 3 a gradient top-down and left-right, 4 and 5 the
-            // same for the 1024-long ones (trim in twos).
+            // same for the 1024-long ones (trim in twos), 6 a letter.
             int arrangement = t.g - ${Signature.LAYOUT_STANDARD};
-            return arrangement >= 0 && arrangement <= 5 ? arrangement : -1;
+            return arrangement >= 0 && arrangement <= 6 ? arrangement : -1;
         }
+
+        // How many texels from this corner texel to the glyph's opposite corner along [step]:
+        // the next signed texel that way, the cell's own (the atlas keeps glyphs apart).
+        int voidrp_span(ivec2 corner, ivec2 step) {
+            ivec2 size = textureSize(Sampler0, 0);
+            ivec4 t;
+            for (int i = 1; i < 256; i++) {
+                if (voidrp_signed_at(corner + step * i, size, t)) return i + 1;
+            }
+            return 0;
+        }
+
+        #if defined(VOIDRP_PARTICLES) || defined(VOIDRP_MOTION)
+        // A letter drawn texel for pixel. 1024 units are the window's height, so on a window
+        // 970 pixels tall a unit is 0.95 of a pixel, and a letter baked a texel to the unit is
+        // shrunk by a twentieth: sampled without smoothing, every twentieth row and column of
+        // it is simply skipped, and the strokes come out thin and broken. Where a unit is near
+        // a whole number of pixels, the letter's top left goes onto a whole pixel and each of
+        // its texels is drawn that many pixels exactly — a letter a few percent off its size,
+        // which nobody sees, standing on the same spot, so the line is laid out as before.
+        // The letter's size comes from its own corners in the atlas: this vertex knows only
+        // its own place, and a rows frame is a texel above and below the visible picture.
+        bool voidrp_snap(vec4 original, float canvasY, ivec2 dir, int trim, vec2 uv, out vec4 snapped) {
+            float scale = ScreenSize.y / ${CANVAS_HEIGHT}.0;
+            float whole = floor(scale + 0.5);
+            if (whole < 1.0 || abs(scale - whole) > 0.12 * whole || trim != 8) return false;
+            ivec2 size = textureSize(Sampler0, 0);
+            ivec2 at = ivec2(floor(uv * vec2(size) + 0.5));
+            ivec2 corner = at - ivec2(dir.x < 0 ? 1 : 0, dir.y < 0 ? 1 : 0);
+            int wide = voidrp_span(corner, ivec2(dir.x, 0));
+            int tall = voidrp_span(corner, ivec2(0, dir.y));
+            if (wide <= 0 || tall <= 2) return false;
+            vec2 ndc = original.xy / original.w;
+            vec2 canvas = vec2(ndc.x / ProjMat[0][0], canvasY + (1.0 - ndc.y) / -ProjMat[1][1] - ${LINE_TOP}.0);
+            // The visible picture's top left, in units: a texel is a unit in a text sheet.
+            vec2 topLeft = canvas - vec2(dir.x < 0 ? float(wide) : 0.0, dir.y < 0 ? float(tall) : 0.0) + vec2(0.0, 1.0);
+            vec2 origin = floor(vec2(ScreenSize.x * 0.5 + topLeft.x * scale, topLeft.y * scale) + 0.5);
+            vec2 pixel = origin + vec2(dir.x < 0 ? float(wide) : 0.0, dir.y < 0 ? float(tall - 2) : 0.0) * whole;
+            snapped = vec4((pixel.x / ScreenSize.x * 2.0 - 1.0) * original.w, (1.0 - pixel.y / ScreenSize.y * 2.0) * original.w, original.z, original.w);
+            return true;
+        }
+        #endif
 
         int voidrp_bits(vec4 color) {
             return (int(floor(color.r * 255.0 + 0.5)) << 16)
@@ -498,12 +540,12 @@ object Shaders {
                     int codeY = data & 63;
                     bool holds = codeX == ${ru.voidrp.ui.input.MotionCodec.HOLD} && codeY == ${ru.voidrp.ui.input.MotionCodec.HOLD};
                     motion = vec3(float((data >> 12) & 3), holds ? -9999.0 : voidrp_speed(codeX), holds ? -9999.0 : voidrp_speed(codeY));
-                } else if (kind == 0) {
+                } else if (kind == 0 || kind == 6) {
                     fill = voidrp_colour((data >> 2) & 2047);
                     drifts = (data & 1) != 0;
                 }
                 // A gradient: this corner's end of it, from the table.
-                bool gradient = kind >= 2;
+                bool gradient = kind >= 2 && kind <= 5;
                 bool across = kind == 3 || kind == 5;
                 vec4 shade = vec4(1.0);
                 if (gradient) {
@@ -528,6 +570,10 @@ object Shaders {
                         placed.x -= cut * 2.0 / (${CANVAS_HEIGHT}.0 * aspect) * placed.w;
                     }
                 }
+        #if defined(VOIDRP_PARTICLES) || defined(VOIDRP_MOTION)
+                vec4 snapped;
+                if (kind == 6 && voidrp_snap(gl_Position, canvasY, dir, trim, UV0, snapped)) placed = snapped;
+        #endif
                 gl_Position = placed;
         #endif
                 if (kind >= 0) {

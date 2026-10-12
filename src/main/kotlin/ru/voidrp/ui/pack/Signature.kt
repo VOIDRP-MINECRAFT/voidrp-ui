@@ -62,6 +62,12 @@ object Signature {
     const val LAYOUT_GRADIENT_V2 = 0x56
     const val LAYOUT_GRADIENT_H2 = 0x57
 
+    /**
+     * A letter of a text sheet: read like [LAYOUT_STANDARD], and drawn texel for pixel where
+     * the window allows (see the shader's `voidrp_snap`).
+     */
+    const val LAYOUT_TEXT = 0x58
+
     /** A page of the client's font atlas: no glyph's picture can be larger. */
     private const val ATLAS = 256
 

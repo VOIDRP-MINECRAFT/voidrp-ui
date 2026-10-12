@@ -217,6 +217,7 @@ class PackBuilder(
                         file.startsWith("voidrp:grad/h1_") -> Signature.LAYOUT_GRADIENT_H
                         file.startsWith("voidrp:grad/v2_") -> Signature.LAYOUT_GRADIENT_V2
                         file.startsWith("voidrp:grad/h2_") -> Signature.LAYOUT_GRADIENT_H2
+                        file.startsWith("voidrp:font/") -> Signature.LAYOUT_TEXT
                         else -> Signature.LAYOUT_STANDARD
                     }
                 }
