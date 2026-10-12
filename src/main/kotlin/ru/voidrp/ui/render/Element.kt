@@ -73,6 +73,19 @@ data class Sprite(
 data class SpriteMotion(val tick: Long, val vx: Int, val vy: Int)
 
 /**
+ * A rectangle in one of the theme's gradients, drawn on the graphics card (engine v2):
+ * [index] in [ru.voidrp.ui.style.Gradients], running down when [vertical], else across.
+ */
+data class GradientRect(
+    override val x: Int,
+    override val y: Int,
+    val width: Int,
+    val height: Int,
+    val index: Int,
+    val vertical: Boolean,
+) : Node
+
+/**
  * One tile of a halo — a shadow or a glow — around a panel.
  *
  * It is its own kind of shape because how far the pen moves past it depends on the opacity
@@ -247,6 +260,7 @@ object GlyphEncoder {
                 is GlowPiece -> appendGlow(line, node, pen)
                 is Label -> appendLabel(line, node, pen)
                 is Sprite -> appendSprite(line, node, pen)
+                is GradientRect -> appendGradient(line, node, pen)
                 is Box -> pen // Painter has already expanded every box.
             }
         }
@@ -324,6 +338,55 @@ object GlyphEncoder {
         val glyph = Glyphs.moveBy(piece.x - penIn) + shape
         line.add(glyph, shapeFont(level), colour)
         return piece.x + ru.voidrp.ui.pack.Corners.advance(piece.radius, piece.corner, piece.ring, level)
+    }
+
+    /**
+     * Whether a gradient this long and this thin can go on the card. Along its length the
+     * alphabet reaches 1024 units (the far end trimmed by at most half), and across it a glyph
+     * is at least 1/128 of its length: a hairline 600 units long would come out eight units
+     * thick, so it is drawn in stripes instead.
+     */
+    fun gradientFits(length: Int, across: Int): Boolean {
+        if (length <= 0 || across <= 0 || length > (1 shl Glyphs.GRAD_MAX_EXP)) return false
+        val k = 32 - Integer.numberOfLeadingZeros((length - 1).coerceAtLeast(0))
+        return across >= 1 shl (k - Glyphs.MAX_ASPECT_EXP).coerceAtLeast(0)
+    }
+
+    /**
+     * A gradient: one glyph along its length, the next power of two up with the far end
+     * trimmed by the shader, and as many across as it takes — the last one moved back to
+     * overlap rather than left short when what is left is too thin for the alphabet.
+     */
+    private fun appendGradient(line: Line, node: GradientRect, penIn: Int): Int {
+        val length = if (node.vertical) node.height else node.width
+        val across = if (node.vertical) node.width else node.height
+        if (length <= 0 || across <= 0) return penIn
+        val k = (32 - Integer.numberOfLeadingZeros((length - 1).coerceAtLeast(0))).coerceIn(0, Glyphs.GRAD_MAX_EXP)
+        val full = 1 shl k
+        val trim = if (k == Glyphs.GRAD_MAX_EXP) ((full - length) / 2).coerceIn(0, 255) else (full - length).coerceIn(0, 255)
+        val minExp = (k - Glyphs.MAX_ASPECT_EXP).coerceAtLeast(0)
+        val font = Key.key("voidrp", Glyphs.GRADIENT_FONT)
+        var pen = penIn
+        var offset = 0
+        while (offset < across) {
+            var j = minOf(highestPower(across - offset), k + Glyphs.MAX_ASPECT_EXP, Glyphs.GRAD_MAX_EXP)
+            var at = offset
+            if (j < minExp) {
+                j = minExp
+                at = (across - (1 shl j)).coerceAtLeast(0)
+            }
+            val size = 1 shl j
+            val x = if (node.vertical) node.x + at else node.x
+            val y = if (node.vertical) node.y else node.y + at
+            val glyph = if (node.vertical) Glyphs.gradientVertical(j, k) else Glyphs.gradientHorizontal(k, j)
+            val colour = TextColor.color(
+                ((y + V2_Y_OFFSET).coerceIn(0, 2047) shl 13) or ((node.index and 31) shl 8) or trim,
+            )
+            line.add(Glyphs.moveBy(x - pen) + glyph, font, colour)
+            pen = x + Glyphs.rectAdvance(if (node.vertical) j else k)
+            offset = at + size
+        }
+        return pen
     }
 
     private fun appendSprite(line: Line, sprite: Sprite, penIn: Int): Int {

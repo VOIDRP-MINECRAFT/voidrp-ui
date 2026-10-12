@@ -154,6 +154,12 @@ class PackBuilder(
             }
             zip.put("assets/voidrp/font/${Backdrop.FONT}.json", Backdrop.fontJson())
 
+            // Engine v2's gradients: the rectangles again, under signatures that say so.
+            if (beta) {
+                zip.put("assets/voidrp/font/${Glyphs.GRADIENT_FONT}.json", gradientFont())
+                gradientTextures().forEach { (name, png) -> zip.put("assets/voidrp/textures/grad/$name.png", png) }
+            }
+
             // One shape font per opacity step, and one text font per size. The faintest
             // step is skipped: the client throws away anything under a tenth of opacity, so
             // nothing is ever drawn at a sixteenth and baking it is a sixteenth of the
@@ -205,7 +211,14 @@ class PackBuilder(
                 // Every picture of ours signed, now that all of them are known (Signature).
                 buffering = false
                 val (signed, report) = Signature.sign(pending) { file ->
-                    if (file.endsWith("/cursor_moving.png")) Signature.LAYOUT_MOTION else Signature.LAYOUT_STANDARD
+                    when {
+                        file.endsWith("/cursor_moving.png") -> Signature.LAYOUT_MOTION
+                        file.startsWith("voidrp:grad/v1_") -> Signature.LAYOUT_GRADIENT_V
+                        file.startsWith("voidrp:grad/h1_") -> Signature.LAYOUT_GRADIENT_H
+                        file.startsWith("voidrp:grad/v2_") -> Signature.LAYOUT_GRADIENT_V2
+                        file.startsWith("voidrp:grad/h2_") -> Signature.LAYOUT_GRADIENT_H2
+                        else -> Signature.LAYOUT_STANDARD
+                    }
                 }
                 signReport = report
                 pending.clear()
@@ -380,6 +393,44 @@ class PackBuilder(
                 Glyphs.GlowPart.VERTICAL to Glyphs.Corner.TOP_RIGHT,
             ).forEach { (part, corner) ->
                 out[Glyphs.glowSideSheetName(part, corner)] = Glow.sideSheet(part, corner, level)
+            }
+        }
+        return out
+    }
+
+    /** Which picture a gradient rectangle uses: its shape's, under its direction and scale. */
+    private fun gradientTexture(w: Int, h: Int, vertical: Boolean): String {
+        val axis = if (vertical) h else w
+        val prefix = (if (vertical) "v" else "h") + (if (axis == Glyphs.GRAD_MAX_EXP) "2" else "1")
+        return prefix + "_" + Glyphs.textureName(w, h)
+    }
+
+    private fun gradientFont(): String {
+        val providers = mutableListOf<String>()
+        for (w in 0..Glyphs.GRAD_MAX_EXP) for (h in 0..Glyphs.GRAD_MAX_EXP) {
+            if (!Glyphs.hasGradient(w, h)) continue
+            for (vertical in listOf(true, false)) {
+                val char = if (vertical) Glyphs.gradientVertical(w, h) else Glyphs.gradientHorizontal(w, h)
+                providers += """{"type": "bitmap", "file": "voidrp:grad/${gradientTexture(w, h, vertical)}.png", "ascent": 0, "height": ${1 shl h}, "chars": ["${char.escaped()}"]}"""
+            }
+        }
+        val advances = Glyphs.spacers().entries.joinToString(", ") { (char, advance) -> "\"${char.escaped()}\": $advance" }
+        providers += """{"type": "space", "advances": { $advances }}"""
+        return Fonts.compact("""{ "providers": [ ${providers.joinToString(", ")} ] }""")
+    }
+
+    private fun gradientTextures(): Map<String, ByteArray> {
+        val out = mutableMapOf<String, ByteArray>()
+        for (w in 0..Glyphs.GRAD_MAX_EXP) for (h in 0..Glyphs.GRAD_MAX_EXP) {
+            if (!Glyphs.hasGradient(w, h)) continue
+            for (vertical in listOf(true, false)) {
+                val name = gradientTexture(w, h, vertical)
+                if (name in out) continue
+                val tw = if (w >= h) 1 shl (w - h) else 1
+                val th = if (h > w) 1 shl (h - w) else 1
+                val image = BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB)
+                for (x in 0 until tw) for (y in 0 until th) image.setRGB(x, y, -1)
+                out[name] = image.toPng()
             }
         }
         return out

@@ -402,6 +402,8 @@ class PenAccountingTest {
             pages.forEach { (name, build) ->
                 val nodes = Painter.flatten(Layout.centred(build(screen), screen.width, screen.height).nodes)
                 nodes.forEach { node ->
+                    // The ground's light is a picture wider than any screen, centred on purpose.
+                    if (node is ru.voidrp.ui.render.Sprite && node.font == ru.voidrp.ui.pack.Backdrop.FONT) return@forEach
                     val (width, height) = when (node) {
                         is Rect -> node.width to node.height
                         is ru.voidrp.ui.render.Box -> node.width to node.height

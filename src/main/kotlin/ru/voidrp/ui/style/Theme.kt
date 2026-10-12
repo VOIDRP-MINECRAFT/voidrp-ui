@@ -33,6 +33,16 @@ object Theme {
     var GOLD = 0xFBBF24
     var RED = 0xFB7185
 
+    /** Where the accent's gradient runs to: the deeper violet of the site's buttons. */
+    var VIOLET_DEEP = 0x6D5DFC
+
+    /** The far end of a primary button, a step towards purple. */
+    var PURPLE = 0xA855F7
+
+    /** A page title's gradient: near-white into the soft violet. */
+    var TITLE_FROM = 0xF4F7FF
+    var TITLE_TO = 0xA78BFA
+
     /** Letter-spacing for the small uppercase labels the site puts above everything. */
     var TRACKING = 2
 
@@ -80,6 +90,18 @@ object Theme {
         var chip: Style = Style()
         var chipAccent: Style = Style()
         var divider: Style = Style()
+        var glass: Style = Style()
+        var well: Style = Style()
+        var tab: Style = Style()
+        var tabActive: Style = Style()
+        var tabs: Style = Style()
+        var rail: Style = Style()
+        var railActive: Style = Style()
+        var logo: Style = Style()
+        var kbd: Style = Style()
+        var count: Style = Style()
+        var field: Style = Style()
+        var fieldFocus: Style = Style()
         var accentWash: Gradient = Gradient(Paint(VIOLET, 0.26), Paint(VIOLET, 0.12))
         var accentBar: Fill = Paint(VIOLET, 0.95)
         var groundFill: Paint = Paint(0x000000)
@@ -177,6 +199,66 @@ object Theme {
         get() = surfaces.accentBar
         set(value) { surfaces.accentBar = value }
 
+    /** A panel of the premium GUI: a dark tint the light shows through, a lit top line and a deep shadow. */
+    var glass: Style
+        get() = surfaces.glass
+        set(value) { surfaces.glass = value }
+
+    /** A recessed square an item sits in: darker than the card, with a soft glow under the picture. */
+    var well: Style
+        get() = surfaces.well
+        set(value) { surfaces.well = value }
+
+    /** A tab in a segmented control, not chosen. */
+    var tab: Style
+        get() = surfaces.tab
+        set(value) { surfaces.tab = value }
+
+    /** The chosen tab: the accent's gradient, lit. */
+    var tabActive: Style
+        get() = surfaces.tabActive
+        set(value) { surfaces.tabActive = value }
+
+    /** The tray a segmented control's tabs sit in. */
+    var tabs: Style
+        get() = surfaces.tabs
+        set(value) { surfaces.tabs = value }
+
+    /** A button on the left rail of sections. */
+    var rail: Style
+        get() = surfaces.rail
+        set(value) { surfaces.rail = value }
+
+    /** The section the page is on. */
+    var railActive: Style
+        get() = surfaces.railActive
+        set(value) { surfaces.railActive = value }
+
+    /** The square the brand mark sits in at the top of the rail. */
+    var logo: Style
+        get() = surfaces.logo
+        set(value) { surfaces.logo = value }
+
+    /** A key, for the hints along the bottom: `Esc`, `1–8`. */
+    var kbd: Style
+        get() = surfaces.kbd
+        set(value) { surfaces.kbd = value }
+
+    /** A count in the corner of a tile: ×74, in the pixel face. */
+    var count: Style
+        get() = surfaces.count
+        set(value) { surfaces.count = value }
+
+    /** A text field, a number field, a stepper's middle. */
+    var field: Style
+        get() = surfaces.field
+        set(value) { surfaces.field = value }
+
+    /** A field being typed into. */
+    var fieldFocus: Style
+        get() = surfaces.fieldFocus
+        set(value) { surfaces.fieldFocus = value }
+
     init {
         rebuild()
     }
@@ -196,6 +278,10 @@ object Theme {
             GREEN = colour(config, "green", GREEN)
             GOLD = colour(config, "gold", GOLD)
             RED = colour(config, "red", RED)
+            VIOLET_DEEP = colour(config, "violet-deep", VIOLET_DEEP)
+            PURPLE = colour(config, "purple", PURPLE)
+            TITLE_FROM = colour(config, "title-from", TITLE_FROM)
+            TITLE_TO = colour(config, "title-to", TITLE_TO)
 
             TRACKING = config.getInt("tracking", TRACKING)
             TEXT_MICRO = config.getInt("text.micro", TEXT_MICRO)
@@ -287,7 +373,16 @@ object Theme {
 
     private fun rebuild() {
         // Engine v2 carries the theme's own colours: they are made before its surfaces are.
-        Palette.build(listOf(BG, SURFACE, INK, INK_SOFT, INK_DIM, LINE, VIOLET, VIOLET_SOFT, FUCHSIA, GREEN, GOLD, RED, lift(0.06), lift(0.10), lift(0.12)))
+        Palette.build(listOf(BG, SURFACE, INK, INK_SOFT, INK_DIM, LINE, VIOLET, VIOLET_SOFT, FUCHSIA, GREEN, GOLD, RED, VIOLET_DEEP, PURPLE, TITLE_FROM, TITLE_TO, 0xC4B5FD, 0xFDE68A, lift(0.06), lift(0.10), lift(0.12)))
+        // The gradients the theme's own styles use go on the graphics card under engine v2.
+        Gradients.reset()
+        Gradients.register(Paint(VIOLET), Paint(VIOLET_DEEP))
+        Gradients.register(Paint(VIOLET), Paint(FUCHSIA))
+        Gradients.register(Paint(VIOLET), Paint(PURPLE))
+        Gradients.register(Paint(LINE, 0.2), Paint(LINE, 0.0))
+        Gradients.register(Paint(GOLD, 0.14), Paint(GOLD, 0.03))
+        Gradients.register(Paint(VIOLET, 0.20), Paint(VIOLET, 0.05))
+        Gradients.register(Paint(VIOLET, 0.26), Paint(VIOLET, 0.12))
         Palette.extended(false) { rebuildSurfaces() }
         Palette.extended(true) { rebuildSurfaces() }
     }
@@ -318,11 +413,11 @@ object Theme {
 
         page = Style(
             background = pageFill,
-            border = Border(1, Paint(LINE, 0.25)),
+            border = Border(1, Paint(LINE, 0.16)),
             radius = R_XL,
             padding = Insets.all(SPACE_6),
-            shadow = Shadow(offsetY = 8, paint = Paint(0x000000, 0.45)),
-            highlight = topLight(0.06),
+            shadow = Shadow(offsetY = 18, paint = Paint(0x000000, 0.6)),
+            highlight = topLight(0.07),
             textColour = INK,
             textSize = TEXT_BODY,
         )
@@ -349,17 +444,18 @@ object Theme {
         )
 
         buttonPrimary = Style(
-            background = Paint(VIOLET, 0.9),
-            glow = Paint(VIOLET, 0.28),
-            highlight = Paint(0xFFFFFF, 0.18),
-            radius = 12,
+            // The site's `linear-gradient(135deg, violet, deep violet)`, lit along the top.
+            background = Gradient(Paint(VIOLET), Paint(VIOLET_DEEP), GradientDirection.HORIZONTAL),
+            glow = Paint(VIOLET, 0.42),
+            highlight = Paint(0xFFFFFF, 0.24),
+            radius = 14,
             // Forty-two units tall, as the site's buttons are — measured off it.
             padding = Insets.symmetric(14, 18),
             // Plain white on the accent. Dark ink on a violet button reads as switched
             // off, and the theme's ink is a blue-white that shows against a bright violet.
             textColour = 0xFFFFFF,
             textSize = TEXT_BODY,
-            textWeight = TextFonts.Weight.SEMIBOLD,
+            textWeight = TextFonts.Weight.BOLD,
         )
 
         buttonGhost = Style(
@@ -392,14 +488,99 @@ object Theme {
         )
 
         chipAccent = chip.copy(
-            background = Paint(VIOLET, 0.22),
-            border = Border(1, Paint(VIOLET, 0.45)),
-            textColour = INK,
+            background = Paint(VIOLET, 0.14),
+            border = Border(1, Paint(VIOLET, 0.4)),
+            textColour = 0xC4B5FD,
         )
 
         divider = Style(background = Paint(LINE, 0.18))
+
+        // The premium GUI's own pieces (the site's gui-premium.css).
+        glass = Style(
+            background = cardFill,
+            border = Border(1, Paint(LINE, 0.14)),
+            radius = R_LG,
+            padding = Insets.all(SPACE_5),
+            shadow = Shadow(offsetY = 14, paint = Paint(0x000000, 0.55)),
+            highlight = topLight(0.06),
+            textColour = INK,
+            textSize = TEXT_BODY,
+        )
+        well = Style(
+            background = Paint(Palette.nearest(mixRgb(BG, 0x000000, 0.25)), 0.75),
+            border = Border(1, Paint(LINE, 0.11)),
+            radius = 14,
+            glow = Paint(VIOLET, 0.16),
+        )
+        tabs = Style(
+            background = cardFill,
+            border = Border(1, Paint(LINE, 0.14)),
+            radius = 14,
+            padding = Insets.all(4),
+        )
+        tab = Style(
+            radius = 10,
+            padding = Insets.symmetric(11, 18),
+            textColour = INK_SOFT,
+            textSize = TEXT_BODY,
+            textWeight = TextFonts.Weight.SEMIBOLD,
+        )
+        tabActive = tab.copy(
+            background = Gradient(Paint(VIOLET), Paint(VIOLET_DEEP), GradientDirection.HORIZONTAL),
+            glow = Paint(VIOLET, 0.40),
+            highlight = Paint(0xFFFFFF, 0.22),
+            textColour = 0xFFFFFF,
+            textWeight = TextFonts.Weight.BOLD,
+        )
+        rail = Style(radius = 12, padding = Insets.all(11))
+        railActive = rail.copy(
+            background = Gradient(Paint(VIOLET), Paint(VIOLET_DEEP), GradientDirection.HORIZONTAL),
+            glow = Paint(VIOLET, 0.48),
+            highlight = Paint(0xFFFFFF, 0.24),
+        )
+        logo = Style(
+            background = Gradient(Paint(VIOLET), Paint(FUCHSIA), GradientDirection.HORIZONTAL),
+            glow = Paint(VIOLET, 0.5),
+            radius = 13,
+            padding = Insets.all(11),
+        )
+        kbd = Style(
+            background = Paint(LINE, 0.10),
+            border = Border(1, Paint(LINE, 0.2)),
+            radius = 6,
+            padding = Insets.symmetric(2, 7),
+            textColour = INK_SOFT,
+            textSize = TEXT_MICRO,
+            textWeight = TextFonts.Weight.MONO,
+        )
+        count = Style(
+            background = Paint(LINE, 0.10),
+            border = Border(1, Paint(LINE, 0.15)),
+            radius = 7,
+            padding = Insets.symmetric(2, 7),
+            textColour = INK_SOFT,
+            textSize = TEXT_MICRO,
+            textWeight = TextFonts.Weight.PIXEL,
+        )
+        field = Style(
+            background = Paint(Palette.nearest(mixRgb(BG, 0x000000, 0.25)), 0.8),
+            border = Border(1, Paint(LINE, 0.2)),
+            radius = 11,
+            padding = Insets.symmetric(12, 14),
+            textColour = INK,
+            textSize = TEXT_LEAD,
+        )
+        fieldFocus = field.copy(
+            border = Border(1, Paint(VIOLET, 0.6)),
+            glow = Paint(VIOLET, 0.22),
+        )
         accentWash = Gradient(Paint(VIOLET, 0.26), Paint(VIOLET, 0.12))
         accentBar = Paint(VIOLET, 0.95)
+    }
+
+    private fun mixRgb(a: Int, b: Int, t: Double): Int {
+        fun ch(shift: Int) = Math.round((a shr shift and 0xFF) + ((b shr shift and 0xFF) - (a shr shift and 0xFF)) * t).toInt()
+        return (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     /** `#8b7bff`, `8b7bff` or a plain number — whichever the server owner typed. */

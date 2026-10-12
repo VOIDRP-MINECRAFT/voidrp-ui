@@ -168,6 +168,28 @@ object Glyphs {
      */
     fun rectAdvance(w: Int): Int = (1 shl w) + 1
 
+    /**
+     * Engine v2's gradient alphabets: the same rectangles, to 1024 along a side, whose
+     * colours the shader takes from a table of gradients and blends from one end to the
+     * other (see [ru.voidrp.ui.style.Gradients]). One along a gradient's length — the
+     * shader trims its far end to the length wanted — and as many across as it takes.
+     */
+    const val GRAD_MAX_EXP = 10
+
+    fun hasGradient(w: Int, h: Int): Boolean = Math.abs(w - h) <= MAX_ASPECT_EXP
+
+    /** A rectangle 2^w by 2^h whose colour runs top to bottom. */
+    fun gradientVertical(w: Int, h: Int): String = cp(GRAD_V_BASE + w * (GRAD_MAX_EXP + 1) + h)
+
+    /** A rectangle 2^w by 2^h whose colour runs left to right. */
+    fun gradientHorizontal(w: Int, h: Int): String = cp(GRAD_H_BASE + w * (GRAD_MAX_EXP + 1) + h)
+
+    private const val GRAD_V_BASE = 0xE800
+    private const val GRAD_H_BASE = 0xE880
+
+    /** The gradient alphabets' font: full opacity, the table carries the colours' own. */
+    const val GRADIENT_FONT = "ui_grad"
+
     fun cornerAdvance(radius: Int): Int = radius + 1
 
     /**

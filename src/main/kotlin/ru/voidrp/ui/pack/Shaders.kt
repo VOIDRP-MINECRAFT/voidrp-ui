@@ -392,6 +392,13 @@ object Shaders {
 
         //__VOIDRP_COMMON__
 
+        // The theme's gradients: ARGB, the start then the end of each (Gradients).
+        const int VOIDRP_GRAD[${ru.voidrp.ui.style.Gradients.CAPACITY * 2}] = int[${ru.voidrp.ui.style.Gradients.CAPACITY * 2}](${ru.voidrp.ui.style.Gradients.argb().joinToString(", ")});
+
+        vec4 voidrp_argb(int c) {
+            return vec4(float((c >> 16) & 255), float((c >> 8) & 255), float(c & 255), float((c >> 24) & 255)) / 255.0;
+        }
+
         const int VOIDRP_EXTRA[${extraColours.size}] = int[${extraColours.size}](${extraColours.joinToString(", ")});
 
         // A glyph's picture says whose it is: its cell's corner texels hold 56 GG BB at alpha 0.
@@ -411,7 +418,7 @@ object Shaders {
                 return false;
             }
             t = ivec4(floor(texelFetch(Sampler0, texel, 0) * 255.0 + 0.5));
-            return t.a == 0 && t.r == ${Signature.MARK} && t.g >= ${Signature.LAYOUT_STANDARD} && t.g <= ${Signature.LAYOUT_MOTION};
+            return t.a == 0 && t.r == ${Signature.MARK} && t.g >= ${Signature.LAYOUT_STANDARD} && t.g <= ${Signature.LAYOUT_GRADIENT_H2};
         }
 
         int voidrp_kind(vec2 uv, out ivec2 dir, out int trim) {
@@ -429,8 +436,10 @@ object Shaders {
             }
             trim = t.b;
             // ("layout" is a reserved word in GLSL, like "packed": strict drivers refuse it.)
+            // 0 standard, 1 motion, 2 and 3 a gradient top-down and left-right, 4 and 5 the
+            // same for the 1024-long ones (trim in twos).
             int arrangement = t.g - ${Signature.LAYOUT_STANDARD};
-            return arrangement >= 0 && arrangement <= 1 ? arrangement : -1;
+            return arrangement >= 0 && arrangement <= 5 ? arrangement : -1;
         }
 
         int voidrp_bits(vec4 color) {
@@ -493,11 +502,31 @@ object Shaders {
                     fill = voidrp_colour((data >> 2) & 2047);
                     drifts = (data & 1) != 0;
                 }
+                // A gradient: this corner's end of it, from the table.
+                bool gradient = kind >= 2;
+                bool across = kind == 3 || kind == 5;
+                vec4 shade = vec4(1.0);
+                if (gradient) {
+                    int g = (data >> 8) & 31;
+                    bool start = across ? dir.x > 0 : dir.y > 0;
+                    shade = voidrp_argb(VOIDRP_GRAD[g * 2 + (start ? 0 : 1)]);
+                }
         #if defined(IS_GUI)
                 vec4 placed = voidrp_place(canvasY, gl_Position, drifts, motion);
                 if (kind >= 0 && trim > 0) {
                     // A rows frame: this corner goes back inward by the rows that were added.
                     placed.y -= float(dir.y) * (float(trim) / 8.0) * 2.0 / ${CANVAS_HEIGHT}.0 * placed.w;
+                }
+                if (gradient) {
+                    // The far end comes in to the length wanted: the bottom up, or the right in.
+                    float cut = float(data & 255) * (kind >= 4 ? 2.0 : 1.0);
+                    if (!across && dir.y < 0) {
+                        placed.y += cut * 2.0 / ${CANVAS_HEIGHT}.0 * placed.w;
+                    }
+                    if (across && dir.x < 0) {
+                        float aspect = (2.0 / ProjMat[0][0]) / (-2.0 / ProjMat[1][1]);
+                        placed.x -= cut * 2.0 / (${CANVAS_HEIGHT}.0 * aspect) * placed.w;
+                    }
                 }
                 gl_Position = placed;
         #endif
@@ -505,7 +534,7 @@ object Shaders {
                     vec2 texel = vec2(dir) / vec2(textureSize(Sampler0, 0));
                     voidrpUv = UV0 + (trim > 0 ? vec2(0.0, texel.y) : texel);
                 }
-                tint = vec4(fill, 1.0);
+                tint = gradient ? shade : vec4(fill, 1.0);
                 voidrpShape = 1.0;
             }
 

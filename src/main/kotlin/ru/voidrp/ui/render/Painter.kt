@@ -49,6 +49,7 @@ object Painter {
         is GlowPiece -> node.copy(x = node.x + dx, y = node.y + dy)
         is Label -> node.copy(x = node.x + dx, y = node.y + dy)
         is Sprite -> node.copy(x = node.x + dx, y = node.y + dy)
+        is GradientRect -> node.copy(x = node.x + dx, y = node.y + dy)
     }
 
     private fun paint(node: Node, dx: Int, dy: Int, out: MutableList<Node>) {
@@ -59,6 +60,7 @@ object Painter {
             is Label -> out += node.copy(x = node.x + dx, y = node.y + dy)
             is Sprite -> out += node.copy(x = node.x + dx, y = node.y + dy)
             is GlowPiece -> out += node.copy(x = node.x + dx, y = node.y + dy)
+            is GradientRect -> out += node.copy(x = node.x + dx, y = node.y + dy)
         }
     }
 
@@ -106,16 +108,80 @@ object Painter {
             out += Rect(x + edge, y + inset, box.width - edge * 2, 1, it)
         }
 
+        style.edge?.takeIf { it.visible }?.let { edge(x, y, box.width, radius, it, out) }
+
         val contentX = x + inset + style.padding.left
         val contentY = y + inset + style.padding.top
         box.children.forEach { paint(it, contentX, contentY, out) }
+    }
+
+    /**
+     * A glowing hairline on the top edge: brightest in the middle, gone at either end, as the
+     * site's `linear-gradient(90deg, transparent, colour, transparent)` on a one-pixel line.
+     * In segments, each at the opacity its middle wants.
+     */
+    private fun edge(x: Int, y: Int, width: Int, radius: Int, paint: Paint, out: MutableList<Node>) {
+        val start = x + radius * 2
+        val length = width - radius * 4
+        if (length < 8) return
+        val segments = (length / 12).coerceIn(4, 32)
+        for (i in 0 until segments) {
+            val from = start + length * i / segments
+            val to = start + length * (i + 1) / segments
+            val t = (i + 0.5) / segments
+            val alpha = paint.alpha * Math.sin(Math.PI * t).let { it * it }
+            if (alpha < 0.07) continue
+            out += Rect(from, y, to - from, 1, Paint(paint.rgb, alpha))
+        }
     }
 
     /** Fills a shape with whatever it is filled with: one colour, or a gradient in stripes. */
     fun fill(x: Int, y: Int, width: Int, height: Int, radius: Int, fill: Fill, out: MutableList<Node>) {
         when (fill) {
             is Paint -> rounded(x, y, width, height, radius, fill, out)
-            is Gradient -> gradient(x, y, width, height, radius, fill, out)
+            is Gradient -> {
+                val index = if (Palette.isExtended) ru.voidrp.ui.style.Gradients.index(fill) else null
+                if (index != null) onCard(x, y, width, height, radius, fill, index, out)
+                else gradient(x, y, width, height, radius, fill, out)
+            }
+        }
+    }
+
+    /**
+     * A gradient on the graphics card (engine v2): the rounded ends in their end's colour,
+     * the length between them as one gradient — so it is smooth at any size.
+     */
+    private fun onCard(x: Int, y: Int, width: Int, height: Int, radius: Int, gradient: Gradient, index: Int, out: MutableList<Node>) {
+        val vertical = gradient.direction == GradientDirection.VERTICAL
+        val r = radius.coerceAtMost(minOf(width, height) / 2)
+        val fits = if (vertical) GlyphEncoder.gradientFits(height - r * 2, width) else GlyphEncoder.gradientFits(width - r * 2, height)
+        if (!fits) {
+            gradient(x, y, width, height, radius, gradient, out)
+            return
+        }
+        if (r == 0) {
+            out += GradientRect(x, y, width, height, index, vertical)
+            return
+        }
+        val from = gradient.from
+        val to = gradient.to
+        if (vertical) {
+            // The top band in the start's colour, the bottom in the end's, the middle between.
+            out += CornerPiece(x, y, r, Glyphs.Corner.TOP_LEFT, from)
+            out += CornerPiece(x + width - r, y, r, Glyphs.Corner.TOP_RIGHT, from)
+            if (width > r * 2) out += Rect(x + r, y, width - r * 2, r, from)
+            out += GradientRect(x, y + r, width, height - r * 2, index, true)
+            out += CornerPiece(x, y + height - r, r, Glyphs.Corner.BOTTOM_LEFT, to)
+            out += CornerPiece(x + width - r, y + height - r, r, Glyphs.Corner.BOTTOM_RIGHT, to)
+            if (width > r * 2) out += Rect(x + r, y + height - r, width - r * 2, r, to)
+        } else {
+            out += CornerPiece(x, y, r, Glyphs.Corner.TOP_LEFT, from)
+            out += CornerPiece(x, y + height - r, r, Glyphs.Corner.BOTTOM_LEFT, from)
+            if (height > r * 2) out += Rect(x, y + r, r, height - r * 2, from)
+            out += GradientRect(x + r, y, width - r * 2, height, index, false)
+            out += CornerPiece(x + width - r, y, r, Glyphs.Corner.TOP_RIGHT, to)
+            out += CornerPiece(x + width - r, y + height - r, r, Glyphs.Corner.BOTTOM_RIGHT, to)
+            if (height > r * 2) out += Rect(x + width - r, y + r, r, height - r * 2, to)
         }
     }
 

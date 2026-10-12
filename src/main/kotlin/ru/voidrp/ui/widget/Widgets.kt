@@ -715,3 +715,90 @@ fun Page.dialog(
         ),
     ),
 )
+
+// ── The premium GUI's own pieces ────────────────────────────────────────────────────────
+
+/**
+ * A page title as the site sets it: Inter Black, tight, in a gradient from near-white into
+ * the soft violet. Each letter carries its own colour along the run, so the gradient is a
+ * fine step per letter rather than a smooth wash — at title sizes the eye reads it as one.
+ */
+fun gradientTitle(
+    text: String,
+    size: Int = Theme.TEXT_H1,
+    from: Int = Theme.TITLE_FROM,
+    to: Int = Theme.TITLE_TO,
+    weight: TextFonts.Weight = TextFonts.Weight.BLACK,
+): View {
+    val letters = text.length.coerceAtLeast(1)
+    // The violet arrives over the last third, as on the site (`#f4f7ff, #c7d2fe 70%, #a78bfa`).
+    val spans = text.mapIndexed { index, char ->
+        val t = index.toDouble() / (letters - 1).coerceAtLeast(1)
+        val k = if (t < 0.55) t / 0.55 * 0.35 else 0.35 + (t - 0.55) / 0.45 * 0.65
+        ru.voidrp.ui.layout.Span(char.toString(), mixColour(from, to, k), weight)
+    }
+    return ru.voidrp.ui.layout.RichText(spans = spans, size = size, weight = weight)
+}
+
+private fun mixColour(a: Int, b: Int, t: Double): Int {
+    fun ch(shift: Int) = Math.round((a shr shift and 0xFF) + ((b shr shift and 0xFF) - (a shr shift and 0xFF)) * t).toInt()
+    return (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
+/** A key on the keyboard, for hints: `Esc`, `1–8`, `ЛКМ`. */
+fun kbd(key: String): View = Panel(
+    style = Theme.kbd,
+    shrink = false,
+    justify = Justify.CENTER,
+    align = Align.CENTER,
+    children = listOf(Text(key, Theme.kbd.textSize, Theme.kbd.textColour, Theme.kbd.textWeight, wrap = false)),
+)
+
+/** A row of key hints for the bottom of a page: each key, then what it does. */
+fun keyHints(vararg hints: Pair<String, String>): View = Panel(
+    direction = Direction.ROW,
+    gap = Theme.SPACE_5,
+    align = Align.CENTER,
+    children = hints.map { (key, what) ->
+        Panel(
+            direction = Direction.ROW,
+            gap = 6,
+            align = Align.CENTER,
+            children = listOf(kbd(key), Text(what, Theme.TEXT_CAPTION, Theme.INK_DIM, wrap = false)),
+        )
+    },
+)
+
+/** A count in the pixel face, as on a tile's corner: ×74. */
+fun countBadge(text: String, accent: Boolean = false): View {
+    val style = if (accent) {
+        Theme.count.copy(
+            background = Paint(Theme.VIOLET, 0.25),
+            border = Border(1, Paint(Theme.VIOLET, 0.5)),
+            textColour = 0xEDE9FE,
+        )
+    } else {
+        Theme.count
+    }
+    return Panel(
+        style = style,
+        shrink = false,
+        justify = Justify.CENTER,
+        align = Align.CENTER,
+        children = listOf(Text(text, style.textSize, style.textColour, style.textWeight, wrap = false)),
+    )
+}
+
+/**
+ * A recessed square for an item's picture: darker than what holds it, with a soft glow of
+ * [glow] under the picture — the rarity's colour, or the accent.
+ */
+fun well(child: View, size: Int = 64, glow: Int = Theme.VIOLET, strength: Double = 0.16): View = Panel(
+    style = Theme.well.copy(glow = Paint(glow, strength)),
+    width = Size.Fixed(size),
+    height = Size.Fixed(size),
+    shrink = false,
+    justify = Justify.CENTER,
+    align = Align.CENTER,
+    children = listOf(child),
+)

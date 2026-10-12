@@ -53,6 +53,15 @@ object Signature {
     /** The colour is a pointer's place and speed ([ru.voidrp.ui.input.MotionCodec]). */
     const val LAYOUT_MOTION = 0x53
 
+    /**
+     * A gradient glyph: the colour is y + 64 (11 bits), a gradient (5) and how far to trim
+     * the far end (8), in units — or, for the 1024-long ones, in twos.
+     */
+    const val LAYOUT_GRADIENT_V = 0x54
+    const val LAYOUT_GRADIENT_H = 0x55
+    const val LAYOUT_GRADIENT_V2 = 0x56
+    const val LAYOUT_GRADIENT_H2 = 0x57
+
     /** A page of the client's font atlas: no glyph's picture can be larger. */
     private const val ATLAS = 256
 

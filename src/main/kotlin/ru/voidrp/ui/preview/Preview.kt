@@ -105,6 +105,21 @@ object Preview {
                 g.fillRect(node.x, node.y, node.width, node.height)
             }
 
+            // The graphics card blends a gradient between its ends; so does the preview.
+            is ru.voidrp.ui.render.GradientRect -> {
+                val pair = ru.voidrp.ui.style.Gradients.table.getOrNull(node.index)
+                if (pair != null) {
+                    g.composite = AlphaComposite.SrcOver
+                    val (x2, y2) = if (node.vertical) node.x.toFloat() to (node.y + node.height).toFloat()
+                        else (node.x + node.width).toFloat() to node.y.toFloat()
+                    g.paint = java.awt.GradientPaint(
+                        node.x.toFloat(), node.y.toFloat(), colourOf(pair.from),
+                        x2, y2, colourOf(pair.to),
+                    )
+                    g.fillRect(node.x, node.y, node.width, node.height)
+                }
+            }
+
             is CornerPiece -> {
                 // The very picture the pack ships, tinted by the glyph's colour.
                 val level = Glyphs.alphaLevel(node.paint.alpha)

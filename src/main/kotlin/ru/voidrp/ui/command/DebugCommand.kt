@@ -90,6 +90,7 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
                             is Sprite -> "  sprite @ ${node.x},${node.y}"
                             is Box -> "  box @ ${node.x},${node.y}"
                             is ru.voidrp.ui.render.GlowPiece -> "  halo ${node.part} @ ${node.x},${node.y}"
+                            is ru.voidrp.ui.render.GradientRect -> "  gradient ${node.index} ${node.width}x${node.height} @ ${node.x},${node.y}"
                         }
                     )
                 }

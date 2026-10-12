@@ -121,6 +121,11 @@ data class Style(
      * line of light, and one line costs one rectangle.
      */
     val highlight: Paint? = null,
+    /**
+     * A glowing hairline along the top edge, brightest in the middle and fading out to
+     * either end — what the site lays on the card that is the one to look at.
+     */
+    val edge: Paint? = null,
     val textColour: Int = Theme.INK,
     val textSize: Int = Theme.TEXT_BODY,
     val textWeight: TextFonts.Weight = TextFonts.Weight.REGULAR,

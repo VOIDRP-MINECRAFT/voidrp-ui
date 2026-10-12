@@ -805,6 +805,8 @@ object Layout {
             // A letter or an icon is drawn whole or not at all.
             is Label -> node.takeIf { it.y >= y && it.y + it.size <= bottom }
             is Sprite -> node.takeIf { it.y >= y && it.y + it.advance <= bottom }
+            // A gradient is one glyph along its length: whole or not at all.
+            is ru.voidrp.ui.render.GradientRect -> node.takeIf { it.y >= y && it.y + it.height <= bottom }
 
             // A rounded corner cut in half is a notch out of the card, so what the window
             // cuts gets a square corner instead: the quarter disc becomes the part of its
