@@ -9,6 +9,8 @@ pack:
   prompt: "<aqua>Server interface</aqua>"
   # The player declined the pack, or it never arrived, and a page is needed now.
   missing: "<red>The interface pack is not loaded.</red> <gray>Accept it — it has been sent again — and try once more. Without it there is nothing to draw pages with.</gray>"
+  # The pack is still downloading or being applied: the page opens by itself.
+  loading: "<yellow>The interface is still loading.</yellow> <gray>The window opens by itself as soon as the pack is in — usually a few seconds.</gray>"
   # After /vui pack.
   sent: "<green>Pack sent — accept it in your client.</green>"
   # Nowhere to fetch the pack from: neither pack.url nor the built-in server.

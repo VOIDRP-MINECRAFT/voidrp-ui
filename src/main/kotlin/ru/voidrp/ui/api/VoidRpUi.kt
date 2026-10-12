@@ -27,7 +27,8 @@ interface VoidRpUi {
      * Opens [page] for [player], replacing whatever they had open.
      *
      * Returns false when the client has no interface pack and therefore nothing to draw
-     * with; the player is told so and sent the pack again.
+     * with; the player is told so and sent the pack again. Also false while the pack is
+     * still downloading — then the page opens by itself once it is in ([waitsForPack]).
      */
     fun open(player: Player, page: Page): Boolean
 
@@ -73,6 +74,14 @@ interface VoidRpUi {
      * the server keeps no per-player settings.
      */
     fun cursorSettings(player: Player, then: Page? = null): Boolean = false
+
+    /**
+     * Whether the last [open] for this player is waiting for the resource pack, which is
+     * still downloading: the player has been told, and the page opens by itself once the
+     * pack is in. A caller that falls back to chat when [open] returns false should not do
+     * so then.
+     */
+    fun waitsForPack(player: Player): Boolean = false
 
     /** Canvas units per degree of turn. */
     var sensitivity: Double

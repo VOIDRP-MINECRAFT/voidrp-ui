@@ -298,8 +298,38 @@ class PageManager(
         return open(player, page)
     }
 
+    /**
+     * Whether this player's client is still fetching the pack: accepted, not yet loaded.
+     * Set by the plugin, which is what hears the client's answers.
+     */
+    var packLoading: (Player) -> Boolean = { false }
+
+    /** A page asked for while the pack was still on its way, opened the moment it loads. */
+    private val waiting = java.util.concurrent.ConcurrentHashMap<UUID, Page>()
+
+    /** The client has loaded the pack: open what the player asked for while it came. */
+    fun packLoaded(player: Player) {
+        val page = waiting.remove(player.uniqueId) ?: return
+        if (player.isOnline) open(player, page)
+    }
+
+    override fun waitsForPack(player: Player): Boolean = waiting.containsKey(player.uniqueId)
+
+    /** The client gave up on the pack, or the player left: nothing is waiting for it any more. */
+    fun packAbandoned(player: Player) {
+        waiting.remove(player.uniqueId)
+    }
+
     override fun open(player: Player, page: Page): Boolean {
         if (!packReady(player)) {
+            if (packLoading(player)) {
+                // Still downloading — a few seconds on a big pack and a slow line. Sending it
+                // again here restarted that download, and «reconnect and accept the pack»
+                // sent the player looking for a problem there was not.
+                player.sendMessage(messages.get("pack.loading"))
+                waiting[player.uniqueId] = page
+                return false
+            }
             player.sendMessage(messages.get("pack.missing"))
             packSender(player)
             return false
@@ -350,6 +380,7 @@ class PageManager(
 
     /** A player who left takes their bars with them. */
     fun forget(player: Player) {
+        waiting.remove(player.uniqueId)
         bars.forget(player.uniqueId)
     }
 

@@ -148,6 +148,7 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
 
     override fun onEnable() {
         saveDefaultConfig()
+        pages.packLoading = { player -> packLoading(player) }
         // The look is a server's own: colours, type scale and rounding come from theme.yml.
         // The jar carries a few to start from, and `theme` in the config says which one is
         // written out on the first run. After that the file belongs to the server.
@@ -338,6 +339,11 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         if (event.id != PACK_ID) return
         packStatus[event.player.uniqueId] = event.status
         logger.info("Pack for ${event.player.name}: ${event.status}")
+        when (event.status) {
+            PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED -> pages.packLoaded(event.player)
+            PlayerResourcePackStatusEvent.Status.ACCEPTED, PlayerResourcePackStatusEvent.Status.DOWNLOADED -> Unit
+            else -> pages.packAbandoned(event.player)
+        }
 
         // A client that downloaded the pack and then could not load it is usually one that
         // reads the old shader names — which is exactly what the other pack is for. Only
@@ -380,6 +386,19 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         usesBetaPack(player) ||
             packHash.isNotEmpty() && sentHash[player.uniqueId] == packHash && packHash != legacyHash &&
             packStatus[player.uniqueId] == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED
+
+    /**
+     * Whether the pack we sent is still on its way: not answered yet (sending clears the
+     * status), accepted, or downloaded and being applied.
+     */
+    fun packLoading(player: Player): Boolean {
+        val current = sentHash[player.uniqueId] ?: return false
+        if (current != packHash && current != legacyHash && current != betaHash) return false
+        return when (packStatus[player.uniqueId]) {
+            null, PlayerResourcePackStatusEvent.Status.ACCEPTED, PlayerResourcePackStatusEvent.Status.DOWNLOADED -> true
+            else -> false
+        }
+    }
 
     fun packReady(player: Player): Boolean {
         if (!config.getBoolean("pack.require-accepted", true)) return true
