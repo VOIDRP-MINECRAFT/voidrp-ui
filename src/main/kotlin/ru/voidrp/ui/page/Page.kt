@@ -9,6 +9,17 @@ import ru.voidrp.ui.style.Paint
 enum class Button { LEFT, RIGHT }
 
 /**
+ * What [Page.prompt] hands back. An interface of this library's own rather than a Kotlin
+ * function type, so a call from another plugin carries no Kotlin class across: on a server
+ * where some third plugin packs its own unrelocated Kotlin, a plugin built against this one
+ * can resolve `Function1` from that copy, and the call fails with a LinkageError. A lambda
+ * still fits: `prompt(title, label) { text -> … }`.
+ */
+fun interface Answer {
+    fun take(text: String)
+}
+
+/**
  * A screen.
  *
  * A page says what it looks like right now, given whatever state it holds, and the runtime
@@ -169,9 +180,9 @@ abstract class Page {
         initial: String = "",
         hint: String? = null,
         maxLength: Int = 128,
-        onSubmit: (String) -> Unit,
+        onSubmit: Answer,
     ) {
-        session?.prompt(title, label, initial, hint, maxLength, onSubmit)
+        session?.prompt(title, label, initial, hint, maxLength) { onSubmit.take(it) }
     }
 
     /**

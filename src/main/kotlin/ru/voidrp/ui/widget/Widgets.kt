@@ -754,8 +754,15 @@ fun kbd(key: String): View = Panel(
     children = listOf(Text(key, Theme.kbd.textSize, Theme.kbd.textColour, Theme.kbd.textWeight, wrap = false)),
 )
 
-/** A row of key hints for the bottom of a page: each key, then what it does. */
-fun keyHints(vararg hints: Pair<String, String>): View = Panel(
+/** One key hint: the key, and what it does. */
+data class KeyHint(val key: String, val what: String)
+
+/**
+ * A row of key hints for the bottom of a page: each key, then what it does. Takes the
+ * library's own [KeyHint] rather than a kotlin.Pair, which would be a Kotlin class crossing
+ * between plugins (see [ru.voidrp.ui.page.Answer]).
+ */
+fun keyHints(vararg hints: KeyHint): View = Panel(
     direction = Direction.ROW,
     gap = Theme.SPACE_5,
     align = Align.CENTER,
