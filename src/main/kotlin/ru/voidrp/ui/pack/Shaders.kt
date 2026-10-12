@@ -323,6 +323,65 @@ object Shaders {
 
     val TEXT_VSH_MODERN: String get() = withMotion(withParticles(MODERN_TEMPLATE))
 
+    /** The modern vertex shader, with engine v2 when [beta]. See [withV2]. */
+    fun modernVertex(beta: Boolean): String = if (beta) withV2(TEXT_VSH_MODERN) else TEXT_VSH_MODERN
+
+    /** The older vertex shader, with engine v2 when [beta]. */
+    fun legacyVertex(beta: Boolean): String = if (beta) withV2(TEXT_VSH_LEGACY) else TEXT_VSH_LEGACY
+
+    /**
+     * Engine v2, for the beta pack only: a glyph of ours is known by its picture rather than
+     * by its colour (see [V2_SIGNED]).
+     *
+     * Spliced into the finished shader rather than written into the templates, so the
+     * ordinary pack stays byte for byte what it was: building v2 changes nothing for a
+     * player who has not asked for the beta, and nobody downloads the pack again for it.
+     */
+    private fun withV2(source: String): String {
+        var out = source.replaceFirst("bool voidrp_decode(", V2_SIGNED + "\nbool voidrp_decode(")
+        check(out != source) { "No voidrp_decode in the shader" }
+        val probed = out.replaceFirst("    voidrpShape = 0.0;\n", "    voidrpShape = 0.0;\n" + V2_MAIN)
+        check(probed != out) { "No voidrpShape reset in the shader" }
+        out = probed.replaceFirst("    texCoord0 = UV0;", "    texCoord0 = voidrpUv;")
+        check(out != probed) { "No texCoord0 in the shader" }
+        return out
+    }
+
+    /**
+     * Every texel on the edge of a v2 glyph's texture is a signature — alpha 1 of 255, RGB
+     * 56 52 50 — which the fragment shader never draws. Each corner reads the texel at its
+     * own corner (a glyph's four corners run through the shader one at a time and cannot
+     * see each other), and steps one texel inward so the frame is never drawn.
+     */
+    private val V2_SIGNED = """
+        // The font atlas, read here to tell our glyphs by their picture.
+        uniform sampler2D Sampler0;
+
+        bool voidrp_signed(vec2 uv, int vertex, out vec2 inward) {
+            ivec2 size = textureSize(Sampler0, 0);
+            int corner = vertex % 4;
+            // Vertex order of a glyph: top left, bottom left, bottom right, top right.
+            ivec2 dir = corner == 0 ? ivec2(1, 1) : corner == 1 ? ivec2(1, -1)
+                      : corner == 2 ? ivec2(-1, -1) : ivec2(-1, 1);
+            ivec2 at = ivec2(floor(uv * vec2(size) + 0.5));
+            ivec2 texel = at + ivec2(dir.x < 0 ? -1 : 0, dir.y < 0 ? -1 : 0);
+            inward = vec2(dir) / vec2(size);
+            ivec4 t = ivec4(floor(texelFetch(Sampler0, texel, 0) * 255.0 + 0.5));
+            return t.a == 1 && t.r == 86 && t.g == 82 && t.b == 80;
+        }
+    """.trimIndent() + "\n"
+
+    private val V2_MAIN = """
+        vec2 voidrpUv = UV0;
+        vec2 voidrpInward;
+        if (voidrp_signed(UV0, gl_VertexID, voidrpInward)) {
+            // PROBE: a signed glyph is drawn green, its signature frame skipped.
+            tint = vec4(0.2, 1.0, 0.4, 1.0);
+            voidrpUv = UV0 + voidrpInward;
+            voidrpShape = 1.0;
+        }
+    """.trimIndent().prependIndent("    ") + "\n"
+
     /** 26.2 and newer: a single `text.vsh` with variants behind #define. */
     private val MODERN_TEMPLATE = """
         #version 330

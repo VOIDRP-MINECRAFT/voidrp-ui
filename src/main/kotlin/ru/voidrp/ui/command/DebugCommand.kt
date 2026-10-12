@@ -316,6 +316,35 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
                 }
             }
 
+            // Engine v2 probe: a glyph told by its picture shows green and full; the
+            // unsigned one beside it white with a hollow frame.
+            "probe" -> player(sender)?.let { player ->
+                plugin.renderer.render(
+                    player,
+                    Component.text("\uE000 \uE001")
+                        .font(net.kyori.adventure.key.Key.key("voidrp", "probe"))
+                        .color(NamedTextColor.WHITE)
+                        .shadowColor(net.kyori.adventure.text.format.ShadowColor.none()),
+                )
+            }
+
+            // The beta pack — engine v2 in the shader — for this player alone: `beta on|off`.
+            "beta" -> player(sender)?.let { player ->
+                when (args.getOrNull(1)?.lowercase()) {
+                    "on" -> sender.sendMessage(
+                        if (plugin.setBeta(player, true)) Component.text("Beta pack on: sending it now", NamedTextColor.AQUA)
+                        else Component.text("No beta pack built (pack.beta is off)", NamedTextColor.RED)
+                    )
+                    "off" -> {
+                        plugin.setBeta(player, false)
+                        sender.sendMessage(Component.text("Beta pack off: sending the ordinary one", NamedTextColor.AQUA))
+                    }
+                    else -> sender.sendMessage(
+                        Component.text("Beta pack: ${if (plugin.usesBetaPack(player)) "on" else "off"} — /vui debug beta on|off", NamedTextColor.AQUA)
+                    )
+                }
+            }
+
             "clear" -> player(sender)?.let { player ->
                 plugin.stopSweep(player)
                 plugin.pages.close(player)
@@ -327,7 +356,7 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
     }
 
     fun complete(args: List<String>): List<String> = if (args.size <= 1) {
-        listOf("bench", "stats", "clicks", "sens", "smooth", "predict", "fps", "motion", "clock", "offset", "mtrace", "cursor", "trace", "shape", "text", "shot", "sweep", "clear")
+        listOf("bench", "stats", "clicks", "sens", "smooth", "predict", "fps", "motion", "clock", "offset", "mtrace", "cursor", "trace", "shape", "text", "shot", "sweep", "probe", "beta", "clear")
             .filter { it.startsWith(args.firstOrNull().orEmpty(), ignoreCase = true) }
     } else {
         emptyList()

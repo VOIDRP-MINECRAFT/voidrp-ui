@@ -48,6 +48,8 @@ class PackBuilder(
      * their client can read.
      */
     private val legacy: Boolean = false,
+    /** The beta pack: engine v2 in the shader, and its probe font. See [Shaders.modernVertex]. */
+    private val beta: Boolean = false,
     /**
      * A folder of the server's own pack files, copied into the archive as they are:
      * `assets/minecraft/textures/gui/container/inventory.png` there replaces the inventory's
@@ -110,9 +112,9 @@ class PackBuilder(
                     // No fragment shader for these: we have only the 26.2 one to patch, so
                     // the client keeps its own and with it the tenth-of-opacity cut-off —
                     // which is why the alphabet starts at an eighth for everyone.
-                    zip.put("assets/minecraft/shaders/core/rendertype_text.vsh", Shaders.TEXT_VSH_LEGACY)
+                    zip.put("assets/minecraft/shaders/core/rendertype_text.vsh", Shaders.legacyVertex(beta))
                 } else {
-                    zip.put("assets/minecraft/shaders/core/text.vsh", Shaders.TEXT_VSH_MODERN)
+                    zip.put("assets/minecraft/shaders/core/text.vsh", Shaders.modernVertex(beta))
                     zip.put("assets/minecraft/shaders/core/text.fsh", Shaders.TEXT_FSH_MODERN)
                     if (withOverlay) {
                         zip.put("$OVERLAY_DIR/assets/minecraft/shaders/core/rendertype_text.vsh", Shaders.TEXT_VSH_LEGACY)
@@ -142,6 +144,19 @@ class PackBuilder(
             // show. White is reserved for us — another plugin's white bar would vanish too.
             zip.put("assets/minecraft/textures/gui/sprites/boss_bar/white_background.png", transparent(182, 5))
             zip.put("assets/minecraft/textures/gui/sprites/boss_bar/white_progress.png", transparent(182, 5))
+
+            // Engine v2's probe: a signed glyph and an unsigned one, for /vui debug probe.
+            if (beta) {
+                zip.put("assets/voidrp/textures/probe/sig.png", probeTexture(signed = true))
+                zip.put("assets/voidrp/textures/probe/nosig.png", probeTexture(signed = false))
+                zip.put(
+                "assets/voidrp/font/probe.json",
+                """{"providers":[""" +
+                    """{"type":"bitmap","file":"voidrp:probe/sig.png","ascent":0,"height":64,"chars":["\uE000"]},""" +
+                    """{"type":"bitmap","file":"voidrp:probe/nosig.png","ascent":0,"height":64,"chars":["\uE001"]},""" +
+                    """{"type":"space","advances":{" ":16}}]}""",
+                )
+            }
 
             // One shape font per opacity step, and one text font per size. The faintest
             // step is skipped: the client throws away anything under a tenth of opacity, so
@@ -350,6 +365,17 @@ class PackBuilder(
             }
         }
         return out
+    }
+
+    /** 16×16: opaque white inside a one-texel frame at alpha 1, signed or not. */
+    private fun probeTexture(signed: Boolean): ByteArray {
+        val image = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
+        val frame = (1 shl 24) or (if (signed) 0x565250 else 0x000000)
+        for (x in 0 until 16) for (y in 0 until 16) {
+            val edge = x == 0 || y == 0 || x == 15 || y == 15
+            image.setRGB(x, y, if (edge) frame else 0xFFFFFFFF.toInt())
+        }
+        return image.toPng()
     }
 
     private fun String.escaped(): String = Fonts.escapeJson(this)

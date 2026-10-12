@@ -84,6 +84,31 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
     private var legacyHash: String = ""
     private var packServer: PackServer? = null
 
+    /**
+     * The beta pack: the same interface with engine v2 in the shader, for the players who
+     * asked for it (`/vui debug beta on`). A shader change that a graphics driver might
+     * refuse is tried by one player on a real card before it reaches everybody — the
+     * ordinary pack stays exactly as it was.
+     */
+    private var betaFile: File? = null
+    private var betaHash: String = ""
+    private val betaPlayers: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val betaList: File get() = File(dataFolder, "beta.txt")
+
+    /** Whether this player is on the beta pack now. */
+    fun usesBetaPack(player: Player): Boolean =
+        betaHash.isNotEmpty() && sentHash[player.uniqueId] == betaHash &&
+            packStatus[player.uniqueId] == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED
+
+    /** Puts a player on the beta pack or takes them off it, and sends them the pack that follows. */
+    fun setBeta(player: Player, on: Boolean): Boolean {
+        if (on && betaFile == null) return false
+        if (on) betaPlayers.add(player.uniqueId) else betaPlayers.remove(player.uniqueId)
+        runCatching { betaList.writeText(betaPlayers.joinToString("\n")) }
+        sendPack(player)
+        return true
+    }
+
     /** Which client each player is on, when PacketEvents is there to say. */
     private val clients = ru.voidrp.ui.input.ClientProtocol()
 
@@ -183,6 +208,22 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
             logger.warning("Left out of the pack, the plugin writes them itself: ${modern.skipped.joinToString(", ")}")
         }
 
+        if (config.getBoolean("pack.beta", true)) {
+            val beta = File(dataFolder, "voidrp-ui-beta.zip")
+            betaHash = PackBuilder(
+                shaderMode = config.getString("pack.shader-mode", "patched")!!,
+                withOverlay = config.getBoolean("pack.legacy-overlay", false),
+                extra = extra,
+                beta = true,
+            ).build(beta)
+            betaFile = beta
+            runCatching {
+                if (betaList.isFile) betaList.readLines().mapNotNull { runCatching { UUID.fromString(it.trim()) }.getOrNull() }
+                    .forEach { betaPlayers.add(it) }
+            }
+            logger.info("Beta pack built: ${beta.name}, ${beta.length() / 1024} KB, sha1 $betaHash (${betaPlayers.size} on it)")
+        }
+
         if (config.getBoolean("pack.legacy", true)) {
             val older = File(dataFolder, "voidrp-ui-legacy.zip")
             legacyHash = PackBuilder(
@@ -210,7 +251,7 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         // old archive with a new hash: the client downloads it, the hash does not match, and
         // the player is told only that one of one packs failed to load.
         config.getString("pack.publish-dir")?.takeIf { it.isNotBlank() }?.let { dir ->
-            publishPacks(File(dir), listOfNotNull(packFile, legacyFile))
+            publishPacks(File(dir), listOfNotNull(packFile, legacyFile, betaFile))
         }
         checkHostedPacks()
 
@@ -218,7 +259,7 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         // nothing to keep in step with the build.
         if (config.getString("pack.url").isNullOrBlank() && config.getBoolean("pack.serve.enabled", true)) {
             val port = config.getInt("pack.serve.port", 8123)
-            packServer = PackServer(packFile, port, logger, legacyFile).takeIf { it.start() }
+            packServer = PackServer(packFile, port, logger, legacyFile, betaFile).takeIf { it.start() }
         }
 
         // Whoever is already online is holding the previous build; hand them this one.
@@ -322,13 +363,14 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
 
     /** Whether this player was sent, and loaded, the pack for 26.2 and newer. */
     fun usesModernPack(player: Player): Boolean =
-        packHash.isNotEmpty() && sentHash[player.uniqueId] == packHash && packHash != legacyHash &&
+        usesBetaPack(player) ||
+            packHash.isNotEmpty() && sentHash[player.uniqueId] == packHash && packHash != legacyHash &&
             packStatus[player.uniqueId] == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED
 
     fun packReady(player: Player): Boolean {
         if (!config.getBoolean("pack.require-accepted", true)) return true
         val current = sentHash[player.uniqueId]
-        if (current != packHash && current != legacyHash) return false
+        if (current != packHash && current != legacyHash && (betaHash.isEmpty() || current != betaHash)) return false
         return packStatus[player.uniqueId] == PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED
     }
 
@@ -475,7 +517,11 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         })
     }
 
-    fun sendPack(player: Player) = sendPack(player, older = wantsLegacy(player))
+    fun sendPack(player: Player) {
+        val older = wantsLegacy(player)
+        if (!older && player.uniqueId in betaPlayers && betaFile != null) sendPack(player, older = false, beta = true)
+        else sendPack(player, older = older)
+    }
 
     /**
      * Whether this player's client reads the old shader file names.
@@ -493,14 +539,18 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
     /** Whether there is an older pack, and somewhere for this player to fetch it from. */
     private fun canSendLegacy(player: Player): Boolean = packUrl(player, older = true).isNotBlank()
 
-    private fun sendPack(player: Player, older: Boolean) {
-        val url = packUrl(player, older)
+    private fun sendPack(player: Player, older: Boolean, beta: Boolean = false) {
+        val url = if (beta) betaUrl(player) else packUrl(player, older)
         if (url.isBlank()) {
             logger.warning("Nowhere to fetch the pack from: set pack.url or enable pack.serve.enabled.")
             player.sendMessage(messages.get("pack.unavailable"))
             return
         }
-        val hash = if (older) legacyHash else packHash
+        val hash = when {
+            beta -> betaHash
+            older -> legacyHash
+            else -> packHash
+        }
         sentHash[player.uniqueId] = hash
         packStatus.remove(player.uniqueId)
         val info = ResourcePackInfo.resourcePackInfo()
@@ -526,6 +576,25 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
      * nothing to configure. A server behind a proxy, or one that would rather host the zip
      * elsewhere, sets pack.url and none of this applies.
      */
+    /**
+     * Where the beta pack is: `pack.beta-url`, else beside the ordinary pack's address (the
+     * publish directory holds all three), else from the plugin's own server.
+     */
+    private fun betaUrl(player: Player): String {
+        config.getString("pack.beta-url")?.takeIf { it.isNotBlank() }?.let { return it }
+        config.getString("pack.url")?.takeIf { it.isNotBlank() }?.let { url ->
+            val slash = url.lastIndexOf('/')
+            return url.substring(0, slash + 1) + "voidrp-ui-beta.zip"
+        }
+        val serving = packServer ?: return ""
+        val named = config.getString("pack.serve.host").orEmpty()
+        val host = named.ifBlank {
+            hostnames[player.uniqueId]?.substringBefore(':')?.takeIf { it.isNotBlank() }
+                ?: player.address?.address?.hostAddress ?: "127.0.0.1"
+        }
+        return serving.betaUrlFor(host)
+    }
+
     private fun packUrl(player: Player, older: Boolean = false): String {
         val configured = if (older) "pack.legacy-url" else "pack.url"
         config.getString(configured)?.takeIf { it.isNotBlank() }?.let { return it }

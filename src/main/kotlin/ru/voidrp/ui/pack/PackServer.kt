@@ -21,11 +21,14 @@ class PackServer(
     private val log: Logger,
     /** The pack older clients get, when there is one. */
     private val legacyFile: File? = null,
+    /** The beta pack, for players who asked to try engine v2. */
+    private val betaFile: File? = null,
 ) {
 
     companion object {
         const val PATH = "/voidrp-ui.zip"
         const val LEGACY_PATH = "/voidrp-ui-legacy.zip"
+        const val BETA_PATH = "/voidrp-ui-beta.zip"
     }
 
     private var server: HttpServer? = null
@@ -41,6 +44,7 @@ class PackServer(
             }
             serve(PATH, file)
             legacyFile?.let { serve(LEGACY_PATH, it) }
+            betaFile?.let { serve(BETA_PATH, it) }
             http.executor = null
             http.start()
             server = http
@@ -71,4 +75,6 @@ class PackServer(
     fun urlFor(host: String): String = "http://$host:$port$PATH"
 
     fun legacyUrlFor(host: String): String = "http://$host:$port$LEGACY_PATH"
+
+    fun betaUrlFor(host: String): String = "http://$host:$port$BETA_PATH"
 }
