@@ -37,12 +37,27 @@ import kotlin.math.roundToInt
 object TextFonts {
 
     /** Weights, named the way a stylesheet names them. */
-    enum class Weight(val id: String, val resource: String) {
+    enum class Weight(val id: String, val resource: String, val pixel: Boolean = false, val own: Boolean = false) {
         REGULAR("regular", "Inter-Regular.ttf"),
         SEMIBOLD("semibold", "Inter-SemiBold.ttf"),
 
-        /** Headings are set heavy on the site, and a heading in semibold reads as a label. */
         BOLD("bold", "Inter-Bold.ttf"),
+
+        /** 800: headings that should carry weight without shouting. */
+        EXTRABOLD("extrabold", "Inter-ExtraBold.ttf"),
+
+        /** 900: the page's title, as the site sets it. */
+        BLACK("black", "Inter-Black.ttf"),
+
+        /**
+         * Silkscreen, a pixel face, for the game-flavoured bits — counts, balances, step
+         * numbers — never for running text (it has no Cyrillic). Drawn without smoothing,
+         * crisp at sizes that are whole multiples of its 8-pixel grid (16, 40).
+         */
+        PIXEL("silk", "Silkscreen-Regular.ttf", pixel = true, own = true),
+
+        /** JetBrains Mono, for commands and anything typed. */
+        MONO("mono", "JetBrainsMono-SemiBold.ttf", own = true),
     }
 
     /**
@@ -68,7 +83,8 @@ object TextFonts {
 
         /** Where the drawing for [weight] comes from, as a stream for [Font.createFont]. */
         internal fun open(weight: Weight): java.io.InputStream {
-            val file = files[weight] ?: files[Weight.REGULAR]
+            // The pixel and the mono faces are ours whatever face a server sets the rest in.
+            val file = if (weight.own) null else files[weight] ?: files[Weight.REGULAR]
             if (file != null) return file.inputStream()
             return TextFonts::class.java.getResourceAsStream("/font/${weight.resource}")
                 ?: error("The plugin has no font ${weight.resource}")
@@ -85,7 +101,8 @@ object TextFonts {
              */
             fun read(section: org.bukkit.configuration.ConfigurationSection?, folder: java.io.File, warn: (String) -> Unit): Face {
                 if (section == null) return INTER
-                val files = Weight.entries.mapNotNull { weight ->
+                // The pixel and mono faces are ours: a server's face sets the rest.
+                val files = Weight.entries.filter { !it.own }.mapNotNull { weight ->
                     val name = section.getString(weight.id)?.trim().orEmpty()
                     if (name.isEmpty()) return@mapNotNull null
                     val file = java.io.File(folder, name)
@@ -280,8 +297,9 @@ object TextFonts {
         val base = face.open(weight).use { Font.createFont(Font.TRUETYPE_FONT, it) }
         val font = base.deriveFont(size.toFloat())
 
+        val pixel = face.pixel || weight.pixel
         val probe = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
-        hints(probe, face.pixel)
+        hints(probe, pixel)
         probe.font = font
         val frc = probe.fontRenderContext
         val lineMetrics = font.getLineMetrics("Hg", frc)
@@ -317,13 +335,13 @@ object TextFonts {
                 // came out with a gap after it.
                 val cell = BufferedImage(cellWidth, cellHeight, BufferedImage.TYPE_INT_ARGB)
                 val g = cell.createGraphics()
-                hints(g, face.pixel)
+                hints(g, pixel)
                 g.font = font
                 g.color = Color.WHITE
                 g.drawString(char.toString(), LEFT_PAD.toFloat(), ascent.toFloat())
                 g.dispose()
                 // A pixel face has no partial pixels to fatten.
-                if (!face.pixel) embolden(cell)
+                if (!pixel) embolden(cell)
 
                 sheet.drawImage(cell, column * cellWidth, row * cellHeight, null)
                 line.append(char)
