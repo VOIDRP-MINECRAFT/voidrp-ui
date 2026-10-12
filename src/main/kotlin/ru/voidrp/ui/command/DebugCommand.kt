@@ -257,10 +257,12 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
                 val colour = args.getOrNull(5)?.removePrefix("#")?.toIntOrNull(16) ?: 0xFFFFFF
                 val alpha = args.getOrNull(6)?.toDoubleOrNull() ?: 1.0
                 val radius = args.getOrNull(7)?.toIntOrNull() ?: 0
-                plugin.renderer.render(
-                    player,
-                    listOf(Box(x, y, w, h, Style(background = Paint(colour, alpha), radius = radius))),
-                )
+                GlyphEncoder.v2(plugin.usesBetaPack(player)) {
+                    plugin.renderer.render(
+                        player,
+                        listOf(Box(x, y, w, h, Style(background = Paint(colour, alpha), radius = radius))),
+                    )
+                }
                 sender.sendMessage(
                     Component.text("$w×$h at ($x, $y), #%06X, α $alpha, r $radius".format(colour), NamedTextColor.AQUA)
                 )
@@ -271,11 +273,13 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
                 val text = args.drop(2).joinToString(" ").ifBlank { "The quick brown fox jumps over the lazy dog" }
                 val label = Label(0, Shaders.CANVAS_HEIGHT / 2, text, size)
                 val across = plugin.screens.of(player).width
-                plugin.renderer.render(
-                    player,
-                    listOf(label.copy(x = (across - label.width) / 2)),
-                    across / 2,
-                )
+                GlyphEncoder.v2(plugin.usesBetaPack(player)) {
+                    plugin.renderer.render(
+                        player,
+                        listOf(label.copy(x = (across - label.width) / 2)),
+                        across / 2,
+                    )
+                }
                 sender.sendMessage(Component.text("Size $size, width ${label.width}.", NamedTextColor.AQUA))
             }
 
@@ -316,18 +320,6 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
                 }
             }
 
-            // Engine v2 probe: a glyph told by its picture shows green and full; the
-            // unsigned one beside it white with a hollow frame.
-            "probe" -> player(sender)?.let { player ->
-                plugin.renderer.render(
-                    player,
-                    Component.text("\uE000 \uE001")
-                        .font(net.kyori.adventure.key.Key.key("voidrp", "probe"))
-                        .color(NamedTextColor.WHITE)
-                        .shadowColor(net.kyori.adventure.text.format.ShadowColor.none()),
-                )
-            }
-
             // The beta pack — engine v2 in the shader — for this player alone: `beta on|off`.
             "beta" -> player(sender)?.let { player ->
                 when (args.getOrNull(1)?.lowercase()) {
@@ -356,7 +348,7 @@ class DebugCommand(private val plugin: VoidRpUiPlugin) {
     }
 
     fun complete(args: List<String>): List<String> = if (args.size <= 1) {
-        listOf("bench", "stats", "clicks", "sens", "smooth", "predict", "fps", "motion", "clock", "offset", "mtrace", "cursor", "trace", "shape", "text", "shot", "sweep", "probe", "beta", "clear")
+        listOf("bench", "stats", "clicks", "sens", "smooth", "predict", "fps", "motion", "clock", "offset", "mtrace", "cursor", "trace", "shape", "text", "shot", "sweep", "beta", "clear")
             .filter { it.startsWith(args.firstOrNull().orEmpty(), ignoreCase = true) }
     } else {
         emptyList()

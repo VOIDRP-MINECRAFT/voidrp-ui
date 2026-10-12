@@ -211,6 +211,25 @@ object GlyphEncoder {
      * the shader needs no page width of its own: the same shader draws a page laid out for
      * any screen.
      */
+    /** Set while [v2] runs: glyphs are written for engine v2 (see [ru.voidrp.ui.pack.Signature]). */
+    private val engineV2 = ThreadLocal.withInitial { false }
+
+    /**
+     * Encodes for engine v2 inside [block] when [on]: the colour is all data — y + 64, an
+     * eleven-bit colour code and flags — because a glyph is known by its picture; the moving
+     * pointer has a picture of its own, and an item icon carries a check of its height.
+     */
+    fun <T> v2(on: Boolean, block: () -> T): T {
+        if (!on) return block()
+        val before = engineV2.get()
+        engineV2.set(true)
+        try {
+            return block()
+        } finally {
+            engineV2.set(before)
+        }
+    }
+
     @JvmOverloads
     fun encode(nodes: List<Node>, centre: Int = 0, lift: Int = 0): Component {
         val line = Line()
@@ -307,13 +326,22 @@ object GlyphEncoder {
     }
 
     private fun appendSprite(line: Line, sprite: Sprite, penIn: Int): Int {
-        val colour = TextColor.color(
-            sprite.motion?.let { packMotion(sprite.y, it) } ?: pack(sprite.y, quantise(sprite.colour)),
-        )
         val font = sprite.font ?: Glyphs.fontName(Glyphs.ALPHA_LEVELS)
+        val v2 = engineV2.get()
+        val colour = TextColor.color(
+            when {
+                sprite.motion != null && v2 -> packMotionV2(sprite.y, sprite.motion)
+                sprite.motion != null -> packMotion(sprite.y, sprite.motion)
+                // The client's own item textures cannot be signed: a check instead.
+                v2 && font.startsWith(ICON_FONT_PREFIX) -> packIconV2(sprite.y)
+                else -> pack(sprite.y, quantise(sprite.colour))
+            },
+        )
+        // A moving pointer is its own picture under engine v2.
+        val glyph = if (v2 && sprite.motion != null && sprite.glyph == Glyphs.cursor()) Glyphs.cursorMoving() else sprite.glyph
         // The move to the right place is written in the shape alphabet, which every font
         // of ours carries, so the picture and the step before it are one run.
-        line.add(Glyphs.moveBy(sprite.x - penIn) + sprite.glyph, Key.key("voidrp", font), colour)
+        line.add(Glyphs.moveBy(sprite.x - penIn) + glyph, Key.key("voidrp", font), colour)
         return sprite.x + sprite.advance
     }
 
@@ -408,7 +436,32 @@ object GlyphEncoder {
         return r == g && g == b
     }
 
+    /** Item icons' fonts (see [ru.voidrp.ui.pack.Icons.fontName]). */
+    private const val ICON_FONT_PREFIX = "icons_"
+
+    /** Engine v2, standard: y + 64 (11 bits) · colour code (11) · flags (2: drift). */
+    internal fun packV2(y: Int, code: Int, drift: Boolean): Int =
+        ((y + V2_Y_OFFSET).coerceIn(0, 2047) shl 13) or ((code and 0x7FF) shl 2) or (if (drift) 1 else 0)
+
+    /** Engine v2, an item icon: y + 64 (11 bits) · a 13-bit check of it. */
+    internal fun packIconV2(y: Int): Int {
+        val y11 = (y + V2_Y_OFFSET).coerceIn(0, 2047)
+        return (y11 shl 13) or ru.voidrp.ui.pack.Signature.iconCheck(y11)
+    }
+
+    /** Engine v2, the moving pointer: its motion data as it is, the picture says what it is. */
+    internal fun packMotionV2(y: Int, motion: SpriteMotion): Int = ru.voidrp.ui.input.MotionCodec.data(
+        ru.voidrp.ui.input.MotionCodec.yStep(y),
+        (motion.tick % ru.voidrp.ui.input.MotionCodec.TICK_WRAP).toInt(),
+        motion.vx,
+        motion.vy,
+    )
+
+    /** How far below zero engine v2's y reaches: what [Shaders.SHIFT] is to the first engine. */
+    private const val V2_Y_OFFSET = 64
+
     internal fun pack(y: Int, fill: Int, drift: Boolean = false): Int {
+        if (engineV2.get()) return packV2(y, fill, drift && Shaders.particles)
         val shifted = y < 0
         val qy = if (shifted) (y + Shaders.SHIFT).coerceAtLeast(0) else y.coerceAtMost(Y_MAX)
         val marker = when {

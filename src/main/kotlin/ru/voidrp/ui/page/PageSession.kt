@@ -106,7 +106,12 @@ class PageSession(
      * null for the pointer read off the look.
      */
     private val client: ru.voidrp.ui.input.ClientPointer? = null,
+    /** Whether this player's pack is engine v2 (the beta pack): every glyph is written for it. */
+    private val engineV2: () -> Boolean = { false },
 ) {
+
+    /** Engine v2 for this session, fixed when it opens. */
+    private var v2 = false
 
     /** Whether the pointer is the player's own mouse, reported by their client. */
     val fromClient: Boolean get() = client != null
@@ -287,7 +292,9 @@ class PageSession(
         // A bar left behind by an earlier life of the plugin would push this page down a
         // line, and the pointer with it.
         runCatching { renderer.clearOrphans(player) }
-        if (client == null && worldMode()) {
+        v2 = engineV2()
+        // A page in the world rides a text display, which engine v2 does not draw yet.
+        if (client == null && !v2 && worldMode()) {
             world = runCatching { ru.voidrp.ui.render.WorldSurface(plugin, player, viewport.width) }.getOrNull()
             worldEye = player.eyeLocation.toVector()
         }
@@ -923,7 +930,9 @@ class PageSession(
      * Cut at the edges of a scrolling list, a scroll changes one piece: the list goes again
      * and the rest of the page, the heaviest part of it, stays where it is on the screen.
      */
-    private fun send(page: List<Node>, cuts: List<Int>, centre: Int) {
+    private fun send(page: List<Node>, cuts: List<Int>, centre: Int) = GlyphEncoder.v2(v2) { sendEncoded(page, cuts, centre) }
+
+    private fun sendEncoded(page: List<Node>, cuts: List<Int>, centre: Int) {
         world?.let {
             // In the world the page is one display: no lines to stack, so no lift either.
             it.page(GlyphEncoder.encode(page, centre))
@@ -991,7 +1000,9 @@ class PageSession(
      * plan it has. Planned again sixty times a second for the ruler, it shook even at rest,
      * every plan a hair off the one before by however far the client's clock is off.
      */
-    private fun draw(replan: Boolean = false) = synchronized(drawing) {
+    private fun draw(replan: Boolean = false): Unit = GlyphEncoder.v2(v2) { drawEncoded(replan) }
+
+    private fun drawEncoded(replan: Boolean) = synchronized(drawing) {
         drawHover()
         // The system cursor is the pointer: nothing of ours to draw for it.
         if (client != null) {
@@ -1046,7 +1057,9 @@ class PageSession(
      * The tooltip is pinned where the pointer was when it appeared — see [TooltipPin] —
      * so moving over the same thing sends nothing but the pointer.
      */
-    private fun drawHover() {
+    private fun drawHover(): Unit = GlyphEncoder.v2(v2) { drawHoverEncoded() }
+
+    private fun drawHoverEncoded() {
         val region = under?.takeIf { fitsOnCursorBar(it) }
         val view = tooltip
         pin.update(region?.id, region?.height ?: 0, view, cursorX, cursorY)

@@ -323,64 +323,202 @@ object Shaders {
 
     val TEXT_VSH_MODERN: String get() = withMotion(withParticles(MODERN_TEMPLATE))
 
-    /** The modern vertex shader, with engine v2 when [beta]. See [withV2]. */
-    fun modernVertex(beta: Boolean): String = if (beta) withV2(TEXT_VSH_MODERN) else TEXT_VSH_MODERN
+    /** The modern vertex shader: engine v2 when [beta] (see [MODERN_V2_TEMPLATE]), else the first engine. */
+    fun modernVertex(beta: Boolean): String =
+        if (beta) withV2Debug(withMotion(withParticles(MODERN_V2_TEMPLATE))) else TEXT_VSH_MODERN
 
-    /** The older vertex shader, with engine v2 when [beta]. */
-    fun legacyVertex(beta: Boolean): String = if (beta) withV2(TEXT_VSH_LEGACY) else TEXT_VSH_LEGACY
+    /** Engine v2's corner debug (`pack.v2-debug`): nothing moves, corners are painted. */
+    @Volatile
+    var v2Debug = false
+
+    private fun withV2Debug(source: String): String =
+        if (!v2Debug) source else source.replaceFirst("#version 330", "#version 330\n#define VOIDRP_V2_DEBUG 1")
+
+    /** The older vertex shader. Engine v2 is 26.2-only for now, so this is the first engine either way. */
+    fun legacyVertex(@Suppress("UNUSED_PARAMETER") beta: Boolean): String = TEXT_VSH_LEGACY
 
     /**
-     * Engine v2, for the beta pack only: a glyph of ours is known by its picture rather than
-     * by its colour (see [V2_SIGNED]).
+     * Colours beyond the 3-4-3 grid, at codes 1024 and up: engine v2 carries eleven bits of
+     * colour, the grid fills the first ten, and these — the theme's own colours, exact — fill
+     * the rest. Set before the pack is built.
+     */
+    @Volatile
+    var extraColours: IntArray = intArrayOf(0x000000)
+
+    /**
+     * Engine v2's vertex shader (26.2): a glyph of ours is known by its picture
+     * ([Signature]), and its whole colour is data —
      *
-     * Spliced into the finished shader rather than written into the templates, so the
-     * ordinary pack stays byte for byte what it was: building v2 changes nothing for a
-     * player who has not asked for the beta, and nobody downloads the pack again for it.
+     *  - standard: y + 64 (11 bits) · colour code (11) · flags (2: drift);
+     *  - motion (the moving pointer's own picture): [ru.voidrp.ui.input.MotionCodec] data;
+     *  - an item icon — the client's own texture, which cannot be signed — is white, so its
+     *    colour is y + 64 (11 bits) and a 13-bit check worked out from it ([Signature.iconCheck]).
+     *
+     * Nothing else is touched: there are no colour markers any more, so no other plugin's
+     * coloured text can ever be taken for a piece of a page.
      */
-    private fun withV2(source: String): String {
-        var out = source.replaceFirst("bool voidrp_decode(", V2_SIGNED + "\nbool voidrp_decode(")
-        check(out != source) { "No voidrp_decode in the shader" }
-        val probed = out.replaceFirst("    voidrpShape = 0.0;\n", "    voidrpShape = 0.0;\n" + V2_MAIN)
-        check(probed != out) { "No voidrpShape reset in the shader" }
-        out = probed.replaceFirst("    texCoord0 = UV0;", "    texCoord0 = voidrpUv;")
-        check(out != probed) { "No texCoord0 in the shader" }
-        return out
-    }
+    private val MODERN_V2_TEMPLATE: String get() = """
+        #version 330
 
-    /**
-     * Every texel on the edge of a v2 glyph's texture is a signature — alpha 1 of 255, RGB
-     * 56 52 50 — which the fragment shader never draws. Each corner reads the texel at its
-     * own corner (a glyph's four corners run through the shader one at a time and cannot
-     * see each other), and steps one texel inward so the frame is never drawn.
-     */
-    private val V2_SIGNED = """
-        // The font atlas, read here to tell our glyphs by their picture.
+        #if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
+        #moj_import <minecraft:fog.glsl>
+        #moj_import <minecraft:sample_lightmap.glsl>
+        #endif
+
+        #moj_import <minecraft:dynamictransforms.glsl>
+        #moj_import <minecraft:projection.glsl>
+        #if defined(VOIDRP_PARTICLES) || defined(VOIDRP_MOTION)
+        #moj_import <minecraft:globals.glsl>
+        #endif
+
+        in vec3 Position;
+        in vec4 Color;
+        in vec2 UV0;
+        #if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
+        in ivec2 UV2;
+        #endif
+
+        #if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
+        uniform sampler2D Sampler2;
+        out float sphericalVertexDistance;
+        out float cylindricalVertexDistance;
+        #endif
+        // The font atlas, read here to know our glyphs by their picture.
         uniform sampler2D Sampler0;
 
-        bool voidrp_signed(vec2 uv, int vertex, out vec2 inward) {
-            ivec2 size = textureSize(Sampler0, 0);
-            int corner = vertex % 4;
-            // Vertex order of a glyph: top left, bottom left, bottom right, top right.
-            ivec2 dir = corner == 0 ? ivec2(1, 1) : corner == 1 ? ivec2(1, -1)
-                      : corner == 2 ? ivec2(-1, -1) : ivec2(-1, 1);
-            ivec2 at = ivec2(floor(uv * vec2(size) + 0.5));
-            ivec2 texel = at + ivec2(dir.x < 0 ? -1 : 0, dir.y < 0 ? -1 : 0);
-            inward = vec2(dir) / vec2(size);
-            ivec4 t = ivec4(floor(texelFetch(Sampler0, texel, 0) * 255.0 + 0.5));
-            return t.a == 1 && t.r == 86 && t.g == 82 && t.b == 80;
-        }
-    """.trimIndent() + "\n"
+        out vec4 vertexColor;
+        out vec2 texCoord0;
+        out float voidrpShape;
 
-    private val V2_MAIN = """
-        vec2 voidrpUv = UV0;
-        vec2 voidrpInward;
-        if (voidrp_signed(UV0, gl_VertexID, voidrpInward)) {
-            // PROBE: a signed glyph is drawn green, its signature frame skipped.
-            tint = vec4(0.2, 1.0, 0.4, 1.0);
-            voidrpUv = UV0 + voidrpInward;
-            voidrpShape = 1.0;
+        //__VOIDRP_COMMON__
+
+        const int VOIDRP_EXTRA[${extraColours.size}] = int[${extraColours.size}](${extraColours.joinToString(", ")});
+
+        // A glyph's picture says whose it is: its cell's corner texels hold 56 GG BB at alpha 0.
+        // Returns the layout (0 standard, 1 motion) or -1, the inward step for this corner,
+        // and how the frame comes off (BB: units x 8 for rows, 0 for a stretch).
+        //
+        // Which corner this vertex is comes from the picture too, not from gl_VertexID: a
+        // glyph's batch need not start at a multiple of four in the GUI's shared buffer, and
+        // read that way the top corners of text were taken for others and left behind. A
+        // vertex sits on the atlas grid point at its glyph's corner; of the four texels
+        // around that point exactly one is the glyph's own corner — the atlas leaves a
+        // gap of one clear texel between glyphs (a glyph there is its whole cell) — and which
+        // one it is says which way is inward.
+        bool voidrp_signed_at(ivec2 texel, ivec2 size, out ivec4 t) {
+            if (texel.x < 0 || texel.y < 0 || texel.x >= size.x || texel.y >= size.y) {
+                t = ivec4(0);
+                return false;
+            }
+            t = ivec4(floor(texelFetch(Sampler0, texel, 0) * 255.0 + 0.5));
+            return t.a == 0 && t.r == ${Signature.MARK} && t.g >= ${Signature.LAYOUT_STANDARD} && t.g <= ${Signature.LAYOUT_MOTION};
         }
-    """.trimIndent().prependIndent("    ") + "\n"
+
+        int voidrp_kind(vec2 uv, out ivec2 dir, out int trim) {
+            ivec2 size = textureSize(Sampler0, 0);
+            ivec2 at = ivec2(floor(uv * vec2(size) + 0.5));
+            ivec4 t;
+            if (voidrp_signed_at(at, size, t)) dir = ivec2(1, 1);                          // top left
+            else if (voidrp_signed_at(at + ivec2(-1, 0), size, t)) dir = ivec2(-1, 1);     // top right
+            else if (voidrp_signed_at(at + ivec2(0, -1), size, t)) dir = ivec2(1, -1);     // bottom left
+            else if (voidrp_signed_at(at + ivec2(-1, -1), size, t)) dir = ivec2(-1, -1);   // bottom right
+            else {
+                dir = ivec2(0);
+                trim = 0;
+                return -1;
+            }
+            trim = t.b;
+            // ("layout" is a reserved word in GLSL, like "packed": strict drivers refuse it.)
+            int arrangement = t.g - ${Signature.LAYOUT_STANDARD};
+            return arrangement >= 0 && arrangement <= 1 ? arrangement : -1;
+        }
+
+        int voidrp_bits(vec4 color) {
+            return (int(floor(color.r * 255.0 + 0.5)) << 16)
+                 | (int(floor(color.g * 255.0 + 0.5)) << 8)
+                 |  int(floor(color.b * 255.0 + 0.5));
+        }
+
+        // An item icon's check: the same arithmetic as Signature.iconCheck.
+        bool voidrp_icon(int data) {
+            uint y = uint((data >> 13) & 2047);
+            uint h = y * 2654435761u + 40503u;
+            return int((h >> 16) & 8191u) == (data & 8191);
+        }
+
+        vec3 voidrp_colour(int code) {
+            if (code >= 1024) {
+                int c = VOIDRP_EXTRA[min(code - 1024, ${extraColours.size - 1})];
+                return vec3(float((c >> 16) & 255), float((c >> 8) & 255), float(c & 255)) / 255.0;
+            }
+            return vec3(float((code >> 7) & 7) / 7.0, float((code >> 3) & 15) / 15.0, float(code & 7) / 7.0);
+        }
+
+        void main() {
+            gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+            vec4 tint = Color;
+            vec2 voidrpUv = UV0;
+            voidrpShape = 0.0;
+
+            ivec2 dir;
+            int trim;
+            int kind = voidrp_kind(UV0, dir, trim);
+            int data = voidrp_bits(Color);
+            bool icon = kind < 0 && voidrp_icon(data);
+        #ifdef VOIDRP_V2_DEBUG
+            // Debug: nothing moves; each corner is painted by what it took itself for.
+            if (kind >= 0) {
+                tint = dir == ivec2(1, 1) ? vec4(1, 0, 0, 1) : dir == ivec2(-1, 1) ? vec4(0, 1, 0, 1)
+                     : dir == ivec2(1, -1) ? vec4(0, 0, 1, 1) : vec4(1, 1, 0, 1);
+                voidrpShape = 1.0;
+            } else if (icon) {
+                tint = vec4(1, 0, 1, 1);
+            }
+            kind = -1;
+            icon = false;
+        #endif
+            if (kind >= 0 || icon) {
+                float canvasY = float((data >> 13) & 2047) - 64.0;
+                vec3 fill = vec3(1.0);
+                bool drifts = false;
+                vec3 motion = vec3(-1.0, 0.0, 0.0);
+                if (kind == 1) {
+                    // The moving pointer: a place at a tick and a speed each way.
+                    canvasY = float((data >> 14) & 255) * ${ru.voidrp.ui.input.MotionCodec.Y_STEP}.0 - ${ru.voidrp.ui.input.MotionCodec.Y_SHIFT}.0;
+                    int codeX = (data >> 6) & 63;
+                    int codeY = data & 63;
+                    bool holds = codeX == ${ru.voidrp.ui.input.MotionCodec.HOLD} && codeY == ${ru.voidrp.ui.input.MotionCodec.HOLD};
+                    motion = vec3(float((data >> 12) & 3), holds ? -9999.0 : voidrp_speed(codeX), holds ? -9999.0 : voidrp_speed(codeY));
+                } else if (kind == 0) {
+                    fill = voidrp_colour((data >> 2) & 2047);
+                    drifts = (data & 1) != 0;
+                }
+        #if defined(IS_GUI)
+                vec4 placed = voidrp_place(canvasY, gl_Position, drifts, motion);
+                if (kind >= 0 && trim > 0) {
+                    // A rows frame: this corner goes back inward by the rows that were added.
+                    placed.y -= float(dir.y) * (float(trim) / 8.0) * 2.0 / ${CANVAS_HEIGHT}.0 * placed.w;
+                }
+                gl_Position = placed;
+        #endif
+                if (kind >= 0) {
+                    vec2 texel = vec2(dir) / vec2(textureSize(Sampler0, 0));
+                    voidrpUv = UV0 + (trim > 0 ? vec2(0.0, texel.y) : texel);
+                }
+                tint = vec4(fill, 1.0);
+                voidrpShape = 1.0;
+            }
+
+        #if !defined(IS_GUI) && !defined(IS_SEE_THROUGH)
+            sphericalVertexDistance = fog_spherical_distance(Position);
+            cylindricalVertexDistance = fog_cylindrical_distance(Position);
+            vertexColor = tint * sample_lightmap(Sampler2, UV2);
+        #else
+            vertexColor = tint;
+        #endif
+            texCoord0 = voidrpUv;
+        }
+    """.trimIndent().replace("//__VOIDRP_COMMON__", COMMON)
 
     /** 26.2 and newer: a single `text.vsh` with variants behind #define. */
     private val MODERN_TEMPLATE = """

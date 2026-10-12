@@ -100,6 +100,8 @@ class PackBuilder(
 
     /** Writes the pack to [target] and returns its SHA-1, which the client is told to expect. */
     fun build(target: File): String {
+        buffering = beta
+        pending.clear()
         val bytes = ByteArrayOutputStream()
         ZipOutputStream(bytes).use { zip ->
             zip.put("pack.mcmeta", packMeta())
@@ -144,19 +146,6 @@ class PackBuilder(
             // show. White is reserved for us — another plugin's white bar would vanish too.
             zip.put("assets/minecraft/textures/gui/sprites/boss_bar/white_background.png", transparent(182, 5))
             zip.put("assets/minecraft/textures/gui/sprites/boss_bar/white_progress.png", transparent(182, 5))
-
-            // Engine v2's probe: a signed glyph and an unsigned one, for /vui debug probe.
-            if (beta) {
-                zip.put("assets/voidrp/textures/probe/sig.png", probeTexture(signed = true))
-                zip.put("assets/voidrp/textures/probe/nosig.png", probeTexture(signed = false))
-                zip.put(
-                "assets/voidrp/font/probe.json",
-                """{"providers":[""" +
-                    """{"type":"bitmap","file":"voidrp:probe/sig.png","ascent":0,"height":64,"chars":["\uE000"]},""" +
-                    """{"type":"bitmap","file":"voidrp:probe/nosig.png","ascent":0,"height":64,"chars":["\uE001"]},""" +
-                    """{"type":"space","advances":{" ":16}}]}""",
-                )
-            }
 
             // One shape font per opacity step, and one text font per size. The faintest
             // step is skipped: the client throws away anything under a tenth of opacity, so
@@ -204,6 +193,16 @@ class PackBuilder(
             TextFonts.all().forEach { sheet ->
                 zip.put("assets/voidrp/font/${sheet.fontName}.json", TextFonts.fontJson(sheet))
                 zip.put("assets/voidrp/textures/${sheet.textureName}", sheet.png)
+            }
+            if (beta) {
+                // Every picture of ours signed, now that all of them are known (Signature).
+                buffering = false
+                val (signed, report) = Signature.sign(pending) { file ->
+                    if (file.endsWith("/cursor_moving.png")) Signature.LAYOUT_MOTION else Signature.LAYOUT_STANDARD
+                }
+                signReport = report
+                pending.clear()
+                signed.forEach { (path, content) -> zip.put(path, content) }
             }
             putExtra(zip)
         }
@@ -283,6 +282,12 @@ class PackBuilder(
             {"type": "bitmap", "file": "$dir/cursor.png",
              "ascent": 0, "height": ${Glyphs.CURSOR_SIZE}, "chars": ["${Glyphs.cursor().escaped()}"]}
         """.trimIndent()
+        if (beta) {
+            providers += """
+                {"type": "bitmap", "file": "$dir/cursor_moving.png",
+                 "ascent": 0, "height": ${Glyphs.CURSOR_SIZE}, "chars": ["${Glyphs.cursorMoving().escaped()}"]}
+            """.trimIndent()
+        }
         if (Glyphs.bakesHalo(level)) {
             // The four corner tiles of a radius share a picture, as the rounded corners do.
             Glyphs.GLOW_RADII.forEach { radius ->
@@ -351,6 +356,7 @@ class PackBuilder(
             out[Glyphs.cornerSheetName(radius)] = Corners.sheet(radius, level)
         }
         out["cursor"] = Pointer.png(alpha)
+        if (beta) out["cursor_moving"] = Pointer.png(alpha)
         if (Glyphs.bakesHalo(level)) {
             Glyphs.GLOW_RADII.forEach { radius ->
                 out[Glyphs.glowCornerSheetName(radius)] = Glow.cornerSheet(radius, level)
@@ -365,17 +371,6 @@ class PackBuilder(
             }
         }
         return out
-    }
-
-    /** 16×16: opaque white inside a one-texel frame at alpha 1, signed or not. */
-    private fun probeTexture(signed: Boolean): ByteArray {
-        val image = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)
-        val frame = (1 shl 24) or (if (signed) 0x565250 else 0x000000)
-        for (x in 0 until 16) for (y in 0 until 16) {
-            val edge = x == 0 || y == 0 || x == 15 || y == 15
-            image.setRGB(x, y, if (edge) frame else 0xFFFFFFFF.toInt())
-        }
-        return image.toPng()
     }
 
     private fun String.escaped(): String = Fonts.escapeJson(this)
@@ -418,7 +413,19 @@ class PackBuilder(
             }
     }
 
+    /** The beta pack is gathered here first, so its pictures can be signed all together. */
+    private val pending = LinkedHashMap<String, ByteArray>()
+    private var buffering = false
+
+    /** What signing the beta pack did. */
+    var signReport: Signature.Report? = null
+        private set
+
     private fun ZipOutputStream.put(path: String, content: ByteArray) {
+        if (buffering) {
+            pending[path] = content
+            return
+        }
         written += path
         // Fixed timestamps keep the archive byte-identical between restarts, so its SHA-1
         // stays the same and a copy published elsewhere does not go stale.

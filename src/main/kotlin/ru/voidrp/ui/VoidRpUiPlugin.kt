@@ -68,6 +68,7 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         cursorPrefs,
         // Experimental: for the staff to try, not offered to players yet.
         { player -> usesModernPack(player) && player.hasPermission("voidrp.ui.world") },
+        { player -> usesBetaPack(player) },
     )
     private val sweeps = mutableMapOf<UUID, BukkitTask>()
     private lateinit var packFile: File
@@ -192,6 +193,7 @@ class VoidRpUiPlugin : JavaPlugin(), Listener {
         // Baked into the shader, so it is decided before the pack is built.
         ru.voidrp.ui.pack.Shaders.particles = config.getBoolean("effects.particles", true)
         ru.voidrp.ui.pack.Shaders.motion = config.getBoolean("input.client-motion", true)
+        ru.voidrp.ui.pack.Shaders.v2Debug = config.getBoolean("pack.v2-debug", false)
 
         // The server's own pack files — retextured screens, say — travel in the same archive.
         val extra = File(dataFolder, "pack").apply { mkdirs() }

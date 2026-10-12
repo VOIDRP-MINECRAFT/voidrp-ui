@@ -66,6 +66,8 @@ class PageManager(
     private val cursorPrefs: ru.voidrp.ui.input.CursorPrefs? = null,
     /** Whether this player's client can draw a page in the world: the pack it loaded. */
     private val worldPossible: (Player) -> Boolean = { false },
+    /** Whether this player's pack is engine v2 — the beta pack, for now. */
+    private val engineV2: (Player) -> Boolean = { false },
 ) : Listener, ru.voidrp.ui.api.VoidRpUi {
 
     private val sessions = java.util.concurrent.ConcurrentHashMap<UUID, PageSession>()
@@ -327,6 +329,7 @@ class PageManager(
                 { frameRate },
                 { worldPossible(player) && cursorPrefs?.of(player.uniqueId)?.world == true },
                 clientPointer.takeIf { usesClientPointer && it.available(player) },
+                { engineV2(player) },
             )
         // Opened before it is listed: the frame thread walks this list sixty times a second
         // and draws the pointer, and bars stack in the order they first appear. Listed

@@ -113,6 +113,13 @@ object Glyphs {
 
     fun cursor(): String = cp(CURSOR_CODE)
 
+    /**
+     * The same arrow, for a pointer the client moves itself. Engine v2 reads a glyph's colour
+     * by what its picture says, and a moving pointer's colour is its place and speed rather
+     * than a place and a fill — so it is a picture of its own, only in the beta pack.
+     */
+    fun cursorMoving(): String = cp(CURSOR_CODE + 1)
+
     fun cursorAdvance(): Int = Pointer.INK_WIDTH + 1
 
     /** Whether a rectangle of these proportions exists in the alphabet. */
